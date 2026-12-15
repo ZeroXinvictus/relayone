@@ -8,6 +8,7 @@
     <img src="https://img.shields.io/badge/SQLite3-WAL-14161B?style=flat-square&logo=sqlite&logoColor=34D399" alt="SQLite WAL" />
     <img src="https://img.shields.io/badge/Three.js-0.170-14161B?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js" />
     <img src="https://img.shields.io/badge/Docker-Ready-14161B?style=flat-square&logo=docker&logoColor=8E9DB5" alt="Docker Ready" />
+    <img src="https://img.shields.io/badge/License-MIT-14161B?style=flat-square&color=34D399" alt="MIT License" />
   </p>
 </div>
 
@@ -131,3 +132,7 @@ node bin/relayone.js restore backup.json
 - Upstream provider URLs are validated against SSRF / cloud metadata targets on creation, health checks, gateway forwarding, and backup restore.
 - Debug Inspector automatically redacts `sk-...` and `r1_sk_...` tokens before saving payloads to SQLite.
 - Never commit `data/`, `.env*`, or `relayone-backup-*.json` files (all ignored by default in `.gitignore`).
+
+## License
+
+Released under the [MIT License](LICENSE).

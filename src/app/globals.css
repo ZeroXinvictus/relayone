@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background-color: #14161b;
+  color: #f1f3f6;
+  min-height: 100vh;
+}
+
+.relay-surface {
+  background-color: #1c1f26;
+  border: 1px solid #323744;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.relay-input {
+  background-color: #15181e;
+  border: 1px solid #323744;
+  color: #f1f3f6;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.relay-input::placeholder {
+  color: #6f7787;
+}
+
+.relay-input:focus {
+  outline: none;
+  border-color: #7c8aa3;
+  box-shadow: 0 0 0 2px rgba(142, 157, 181, 0.18);
+  background-color: #181b22;
+}
+
+.btn-3d {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-weight: 500;
+  border-radius: 0.5rem;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 100ms ease, opacity 140ms ease;
+  user-select: none;
+}
+
+.btn-3d:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-3d-primary {
+  background-color: #f1f3f6;
+  color: #14161b;
+  border: 1px solid #f1f3f6;
+}
+
+.btn-3d-primary:hover:not(:disabled) {
+  background-color: #ffffff;
+  border-color: #ffffff;
+}
+
+.btn-3d-neutral {
+  background-color: #252932;
+  color: #e6e9ef;
+  border: 1px solid #383e4c;
+}
+
+.btn-3d-neutral:hover:not(:disabled) {
+  background-color: #2d323d;
+  border-color: #485063;
+  color: #ffffff;
+}
+
+.btn-3d-mint {
+  background-color: rgba(52, 211, 153, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.34);
+}
+
+.btn-3d-mint:hover:not(:disabled) {
+  background-color: rgba(52, 211, 153, 0.22);
+  border-color: rgba(52, 211, 153, 0.5);
+}
+
+.btn-3d-danger {
+  background-color: rgba(248, 113, 113, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.32);
+}
+
+.btn-3d-danger:hover:not(:disabled) {
+  background-color: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.btn-3d:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-3d {
+    transition: none;
+  }
+}

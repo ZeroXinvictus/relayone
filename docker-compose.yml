@@ -1,0 +1,13 @@
+services:
+  relayone:
+    build: .
+    container_name: relayone-gateway
+    restart: unless-stopped
+    ports:
+      - "20128:20128"
+    environment:
+      - NODE_ENV=production
+      - RELAYONE_DATA_DIR=/app/data
+      - RELAYONE_DEFAULT_PASSWORD=${RELAYONE_DEFAULT_PASSWORD:-123456}
+    volumes:
+      - ./data:/app/data

@@ -1,0 +1,12 @@
+node_modules
+.next
+data
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+relayone-backup-*.json
+*.log
+.DS_Store

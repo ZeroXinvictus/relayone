@@ -1,0 +1,35 @@
+{
+  "name": "relayone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RelayOne self-hosted AI gateway with multi-provider routing, combos, token quotas, caching, and cloudflared tunnel",
+  "bin": {
+    "relayone": "./bin/relayone.js"
+  },
+  "scripts": {
+    "dev": "next dev -p 20128",
+    "build": "next build",
+    "start": "next start -p 20128",
+    "cli": "node ./bin/relayone.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "gsap": "^3.12.7",
+    "lucide-react": "^0.469.0",
+    "next": "^14.2.35",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^20.17.12",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.170.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2"
+  }
+}

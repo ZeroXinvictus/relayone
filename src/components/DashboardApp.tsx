@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import {
   Activity,
   AlertTriangle,
@@ -68,6 +69,50 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
   const [combos, setCombos] = useState<ComboItem[]>([]);
   const [blacklist, setBlacklist] = useState<BlacklistItem[]>([]);
   const toastSeq = useRef(1);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
+    const ctx = gsap.context(() => {
+      const rootChild = container.firstElementChild;
+      const cards = rootChild ? Array.from(rootChild.children).slice(0, 8) : [];
+      if (cards.length > 1) {
+        gsap.fromTo(
+          cards,
+          { opacity: 0, y: 12 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.38,
+            stagger: 0.045,
+            ease: "power3.out",
+            clearProps: "transform,opacity"
+          }
+        );
+      } else {
+        gsap.fromTo(
+          container,
+          { opacity: 0, y: 10 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.34,
+            ease: "power3.out",
+            clearProps: "transform,opacity"
+          }
+        );
+      }
+    }, container);
+
+    return () => ctx.revert();
+  }, [tab]);
 
   const notify = useCallback((message: string) => {
     const id = toastSeq.current++;
@@ -208,7 +253,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink"
+            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink transition-colors"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" />
@@ -232,10 +277,10 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
                     setTab(item.key);
                     setMobileOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-200 ${
                     active
-                      ? "bg-muted text-ink border border-edge"
-                      : "text-ash hover:text-ink hover:bg-muted/50 border border-transparent"
+                      ? "bg-muted text-ink border border-edge shadow-sm translate-x-0.5"
+                      : "text-ash hover:text-ink hover:bg-muted/50 border border-transparent hover:translate-x-0.5"
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -269,12 +314,12 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-60 bg-surface border-r border-edge h-full shadow-2xl">
+          <div className="relay-drawer-in w-60 bg-surface border-r border-edge h-full shadow-2xl">
             {renderSidebarContent(true)}
           </div>
           <button
             type="button"
-            className="flex-1 bg-black/70 backdrop-blur-sm"
+            className="relay-backdrop-in flex-1 bg-black/70 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
             aria-label="Close navigation"
           />
@@ -327,7 +372,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
 
         <main className="hero-grid flex-1 px-5 py-5 sm:px-6 sm:py-6 max-w-6xl w-full mx-auto space-y-5">
           {isDefaultPass ? (
-            <div className="rounded-xl bg-ambermute/10 border border-ambermute/30 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
+            <div className="relay-fade-up rounded-xl bg-ambermute/10 border border-ambermute/30 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
               <div className="flex items-center gap-2 text-ambermute">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>{t.defaultPassWarning}</span>
@@ -338,7 +383,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
             </div>
           ) : null}
 
-          <div>
+          <div ref={contentRef}>
             {tab === "overview" ? (
               <OverviewPanel
                 data={overview}
@@ -362,7 +407,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
             ) : null}
             {tab === "combos" ? (
               <CombosPanel
-              mediaAdapters={overview?.settings.media_adapters}
+                mediaAdapters={overview?.settings.media_adapters}
                 combos={combos}
                 providers={providers}
                 t={t}
@@ -438,7 +483,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
           {toasts.map((item) => (
             <div
               key={item.id}
-              className="pointer-events-auto rounded-lg bg-surface border border-edge px-3.5 py-2.5 text-xs text-ink shadow-xl flex items-center justify-between gap-2"
+              className="relay-toast-in pointer-events-auto rounded-lg bg-surface border border-edge px-3.5 py-2.5 text-xs text-ink shadow-xl flex items-center justify-between gap-2"
             >
               <span className="truncate">{item.message}</span>
               <button

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
 import { Eye, EyeOff, Lock } from "lucide-react";
 import { dictionaries, type Lang } from "@/lib/i18n";
 import { Button3D } from "./Button3D";
 import { LangSwitcher } from "./LangSwitcher";
+import { RelayCanvas3D } from "./RelayCanvas3D";
 
 type LoginViewProps = {
   lang: Lang;
@@ -18,6 +20,27 @@ export function LoginView({ lang, onLangChange, onSuccess }: LoginViewProps) {
   const [showPass, setShowPass] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        card,
+        { opacity: 0, y: 18, scale: 0.97 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.5,
+          ease: "power3.out",
+          clearProps: "transform,opacity"
+        }
+      );
+    }, card);
+    return () => ctx.revert();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,12 +66,17 @@ export function LoginView({ lang, onLangChange, onSuccess }: LoginViewProps) {
   };
 
   return (
-    <div className="hero-grid min-h-screen flex flex-col items-center justify-center bg-graphite px-5 py-12">
+    <div className="hero-grid relative min-h-screen flex flex-col items-center justify-center bg-graphite px-5 py-12 overflow-hidden">
+      <RelayCanvas3D className="fixed inset-0 z-0 opacity-85" />
+
       <div className="fixed top-4 right-4 z-20">
         <LangSwitcher lang={lang} onChange={onLangChange} />
       </div>
 
-      <div className="relative z-10 w-full max-w-sm panel p-6 sm:p-7">
+      <div
+        ref={cardRef}
+        className="relative z-10 w-full max-w-sm panel bg-slate/90 backdrop-blur-md p-6 sm:p-7 shadow-2xl"
+      >
         <div className="flex items-center gap-3 pb-5 border-b border-line">
           <img src="/logos/relayone.png" alt="RelayOne" className="h-9 w-9 rounded-lg border border-line object-cover shrink-0" />
           <div className="min-w-0">
@@ -90,7 +118,7 @@ export function LoginView({ lang, onLangChange, onSuccess }: LoginViewProps) {
           </div>
 
           {error ? (
-            <div className="rounded-control bg-bad/10 border border-bad/30 px-3 py-2 text-xs text-bad">
+            <div className="relay-fade-up rounded-control bg-bad/10 border border-bad/30 px-3 py-2 text-xs text-bad">
               {error}
             </div>
           ) : null}

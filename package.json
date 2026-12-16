@@ -1,6 +1,6 @@
 {
   "name": "relayone",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "RelayOne self-hosted AI gateway with multi-provider routing, combos, token quotas, caching, and cloudflared tunnel",
   "bin": {

@@ -30,21 +30,35 @@ export function Modal({
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    if (panelRef.current) {
-      gsap.fromTo(
-        panelRef.current,
-        { opacity: 0, y: 8, scale: 0.985 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: "power2.out" }
-      );
+    const panel = panelRef.current;
+    let ctx: gsap.Context | null = null;
+    if (panel) {
+      ctx = gsap.context(() => {
+        gsap.fromTo(
+          panel,
+          { opacity: 0, y: 18, scale: 0.955 },
+          {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            duration: 0.34,
+            ease: "power3.out",
+            clearProps: "transform,opacity"
+          }
+        );
+      }, panel);
     }
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (ctx) ctx.revert();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+      className="relay-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -60,13 +74,13 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink shrink-0"
+            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink transition-colors shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-5 max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="p-5 max-h-[80vh] overflow-y-auto scroll-thin">{children}</div>
       </div>
     </div>
   );

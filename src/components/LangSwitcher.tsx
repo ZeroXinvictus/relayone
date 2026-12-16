@@ -9,33 +9,35 @@ type LangSwitcherProps = {
 
 export function LangSwitcher({ lang, onChange }: LangSwitcherProps) {
   return (
-    <div className="inline-flex items-center rounded-xl bg-muted/90 p-1 border border-edge">
+    <div
+      role="radiogroup"
+      aria-label="Language"
+      className="inline-flex items-center rounded-control border border-line bg-graphite p-1"
+    >
       <button
         type="button"
+        role="radio"
+        aria-checked={lang === "id"}
         onClick={() => onChange("id")}
-        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-200 ${
+        className={`flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
           lang === "id"
-            ? "bg-surface text-ink shadow-sm border border-edge"
-            : "text-ash hover:text-ink border border-transparent"
+            ? "bg-bone text-graphite"
+            : "text-fog hover:text-bone"
         }`}
       >
-        <span role="img" aria-label="Indonesia">
-          🇮🇩
-        </span>
         <span>ID</span>
       </button>
       <button
         type="button"
+        role="radio"
+        aria-checked={lang === "en"}
         onClick={() => onChange("en")}
-        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-200 ${
+        className={`flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ${
           lang === "en"
-            ? "bg-surface text-ink shadow-sm border border-edge"
-            : "text-ash hover:text-ink border border-transparent"
+            ? "bg-bone text-graphite"
+            : "text-fog hover:text-bone"
         }`}
       >
-        <span role="img" aria-label="English">
-          🇺🇸
-        </span>
         <span>EN</span>
       </button>
     </div>

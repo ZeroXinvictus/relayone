@@ -175,7 +175,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
         <div className="flex items-center gap-2.5 min-w-0">
           <img src="/logos/relayone.png" alt="RelayOne" className="h-7 w-7 rounded-md border border-edge object-cover shrink-0" />
           <div className="min-w-0">
-            <div className="font-display text-sm font-semibold text-ink leading-none">RelayOne</div>
+            <div className="text-sm font-extrabold tracking-[-0.03em] text-bone leading-none">RelayOne</div>
             <div className="text-[11px] text-ash mt-0.5">{t.brandTagline}</div>
           </div>
         </div>
@@ -191,7 +191,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
         ) : null}
       </div>
 
-      <nav className="flex-1 p-3 space-y-5 overflow-y-auto">
+      <nav className="flex-1 p-3 space-y-5 overflow-y-auto scroll-thin">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-1">
             <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ash/75">
@@ -267,7 +267,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <h1 className="text-sm font-semibold text-ink">
+            <h1 className="text-sm font-bold tracking-[-0.025em] text-bone">
               {allNavItems.find((n) => n.key === tab)?.label}
             </h1>
           </div>
@@ -300,7 +300,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
+        <main className="hero-grid flex-1 px-5 py-5 sm:px-6 sm:py-6 max-w-6xl w-full mx-auto space-y-5">
           {isDefaultPass ? (
             <div className="rounded-xl bg-ambermute/10 border border-ambermute/30 px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap text-xs">
               <div className="flex items-center gap-2 text-ambermute">

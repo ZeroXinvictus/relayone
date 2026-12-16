@@ -110,7 +110,7 @@ export function Topology3D({
     keyLight.position.set(4, 6, 7);
     scene.add(keyLight);
 
-    const gridHelper = new THREE.GridHelper(14, 18, 0x323744, 0x232732);
+    const gridHelper = new THREE.GridHelper(14, 18, 0x40424a, 0x292a30);
     gridHelper.position.y = -2.2;
     const gridMat = gridHelper.material as THREE.Material;
     gridMat.transparent = true;
@@ -121,7 +121,7 @@ export function Topology3D({
 
     const hubGeom = new THREE.OctahedronGeometry(0.66, 0);
     const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x252932,
+      color: 0x32343b,
       metalness: 0.35,
       roughness: 0.45
     });
@@ -130,13 +130,13 @@ export function Topology3D({
     disposables.push(hubGeom, hubMat);
 
     const hubEdgesGeom = new THREE.EdgesGeometry(hubGeom);
-    const hubEdgesMat = new THREE.LineBasicMaterial({ color: 0xf1f3f6, transparent: true, opacity: 0.72 });
+    const hubEdgesMat = new THREE.LineBasicMaterial({ color: 0xebe7dd, transparent: true, opacity: 0.72 });
     const hubEdges = new THREE.LineSegments(hubEdgesGeom, hubEdgesMat);
     hubMesh.add(hubEdges);
     disposables.push(hubEdgesGeom, hubEdgesMat);
 
     const ringGeom = new THREE.TorusGeometry(0.95, 0.018, 12, 64);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x8e9db5, transparent: true, opacity: 0.45 });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x9db0ff, transparent: true, opacity: 0.45 });
     const ringMesh = new THREE.Mesh(ringGeom, ringMat);
     ringMesh.rotation.x = Math.PI / 2.2;
     root.add(ringMesh);
@@ -158,7 +158,7 @@ export function Topology3D({
       const pos = new THREE.Vector3(-4.1, y, z);
 
       const mat = new THREE.MeshStandardMaterial({
-        color: cn.active ? 0x8e9db5 : 0x3b4150,
+        color: cn.active ? 0x9db0ff : 0x3b4150,
         metalness: 0.2,
         roughness: 0.5
       });
@@ -191,7 +191,7 @@ export function Topology3D({
       const pos = new THREE.Vector3(4.1, y, z);
 
       const colorHex =
-        up.state === "online" ? 0x34d399 : up.state === "cooldown" ? 0xfbbf24 : 0x4b5263;
+        up.state === "online" ? 0x9fd3ae : up.state === "cooldown" ? 0xe5c07b : 0x4b5263;
       const mat = new THREE.MeshStandardMaterial({
         color: colorHex,
         metalness: 0.25,
@@ -223,9 +223,9 @@ export function Topology3D({
       const inCurve = leftCurves.get(evt.format) || leftCurves.get("openai");
       if (!inCurve) return;
       const outCurve = evt.providerId ? rightCurves.get(evt.providerId) || null : null;
-      const outColor = evt.statusCode >= 400 ? 0xf87171 : evt.cached ? 0x8e9db5 : 0x34d399;
+      const outColor = evt.statusCode >= 400 ? 0xf08a8f : evt.cached ? 0x9db0ff : 0x9fd3ae;
 
-      const mat = new THREE.MeshBasicMaterial({ color: 0xf1f3f6 });
+      const mat = new THREE.MeshBasicMaterial({ color: 0xebe7dd });
       const mesh = new THREE.Mesh(packetGeom, mat);
       inCurve.getPointAt(0, mesh.position);
       root.add(mesh);

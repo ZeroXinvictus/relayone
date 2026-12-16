@@ -13,6 +13,8 @@
     "cli": "node ./bin/relayone.js"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "better-sqlite3": "^11.7.0",
     "gsap": "^3.12.7",
     "lucide-react": "^0.469.0",

@@ -86,8 +86,8 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
           >
             <defs>
               <linearGradient id="relayTokenArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#34D399" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#34D399" stopOpacity="0.01" />
+                <stop offset="0%" stopColor="#9fd3ae" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#9fd3ae" stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
@@ -100,7 +100,7 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
                   y1={gy}
                   x2={width - padX}
                   y2={gy}
-                  stroke="#252932"
+                  stroke="#32343b"
                   strokeDasharray="3 3"
                   strokeWidth="1"
                 />
@@ -112,7 +112,7 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
               <path
                 d={linePath}
                 fill="none"
-                stroke="#34D399"
+                stroke="#9fd3ae"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -125,7 +125,7 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
                   cx={pt.x}
                   cy={pt.y}
                   r={hoveredIdx === idx ? 4.5 : 2.8}
-                  fill={pt.item.status >= 400 ? "#F87171" : pt.item.cached ? "#8E9DB5" : "#34D399"}
+                  fill={pt.item.status >= 400 ? "#f08a8f" : pt.item.cached ? "#9db0ff" : "#9fd3ae"}
                   stroke="#14161B"
                   strokeWidth="1.5"
                 />

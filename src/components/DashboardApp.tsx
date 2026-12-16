@@ -55,6 +55,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
   const t = dictionaries[lang];
   const [tab, setTab] = useState<TabKey>("overview");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [origin, setOrigin] = useState("");
   const [isDefaultPass, setIsDefaultPass] = useState(false);
@@ -70,40 +71,118 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
   const [blacklist, setBlacklist] = useState<BlacklistItem[]>([]);
   const toastSeq = useRef(1);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const drawerPanelRef = useRef<HTMLDivElement | null>(null);
+  const drawerBackdropRef = useRef<HTMLButtonElement | null>(null);
+
+  const openMobileMenu = useCallback(() => {
+    setDrawerMounted(true);
+    setMobileOpen(true);
+  }, []);
+
+  const closeMobileMenu = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
 
   useEffect(() => {
-    const container = contentRef.current;
-    if (!container) return;
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReduced) return;
+    if (!drawerMounted) return;
+    const panel = drawerPanelRef.current;
+    const backdrop = drawerBackdropRef.current;
+    if (!panel || !backdrop) return;
 
-    const ctx = gsap.context(() => {
-      const rootChild = container.firstElementChild;
-      const cards = rootChild ? Array.from(rootChild.children).slice(0, 8) : [];
-      if (cards.length > 1) {
-        gsap.fromTo(
-          cards,
-          { opacity: 0, y: 12 },
+    gsap.killTweensOf([panel, backdrop]);
+    const navButtons = panel.querySelectorAll("[data-nav-item]");
+    gsap.killTweensOf(navButtons);
+
+    if (mobileOpen) {
+      const tl = gsap.timeline();
+      tl.fromTo(
+        backdrop,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.28, ease: "power2.out" },
+        0
+      );
+      tl.fromTo(
+        panel,
+        { xPercent: -100, opacity: 0.75 },
+        { xPercent: 0, opacity: 1, duration: 0.36, ease: "power3.out" },
+        0
+      );
+      if (navButtons.length > 0) {
+        tl.fromTo(
+          navButtons,
+          { opacity: 0, x: -16 },
           {
             opacity: 1,
-            y: 0,
-            duration: 0.38,
-            stagger: 0.045,
+            x: 0,
+            duration: 0.32,
+            stagger: 0.028,
             ease: "power3.out",
             clearProps: "transform,opacity"
-          }
+          },
+          0.08
         );
-      } else {
+      }
+    } else {
+      const tl = gsap.timeline({
+        onComplete: () => setDrawerMounted(false)
+      });
+      tl.to(
+        panel,
+        { xPercent: -100, opacity: 0.7, duration: 0.24, ease: "power2.in" },
+        0
+      );
+      tl.to(
+        backdrop,
+        { opacity: 0, duration: 0.22, ease: "power2.in" },
+        0
+      );
+    }
+  }, [mobileOpen, drawerMounted]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    const titleEl = titleRef.current;
+    if (titleEl) {
+      gsap.killTweensOf(titleEl);
+      gsap.fromTo(
+        titleEl,
+        { opacity: 0, y: 8 },
+        { opacity: 1, y: 0, duration: 0.32, ease: "power3.out", clearProps: "transform,opacity" }
+      );
+    }
+
+    const container = contentRef.current;
+    if (!container) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        container,
+        { opacity: 0, y: 16, scale: 0.992 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.42,
+          ease: "power3.out",
+          clearProps: "transform,opacity"
+        }
+      );
+
+      const rootChild = container.firstElementChild;
+      const sections = rootChild ? Array.from(rootChild.children).slice(0, 10) : [];
+      if (sections.length > 1) {
         gsap.fromTo(
-          container,
-          { opacity: 0, y: 10 },
+          sections,
+          { opacity: 0, y: 20 },
           {
             opacity: 1,
             y: 0,
-            duration: 0.34,
+            duration: 0.48,
+            stagger: 0.06,
             ease: "power3.out",
             clearProps: "transform,opacity"
           }
@@ -252,8 +331,8 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
         {showClose ? (
           <button
             type="button"
-            onClick={() => setMobileOpen(false)}
-            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink transition-colors"
+            onClick={closeMobileMenu}
+            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink active:scale-90 transition-all"
             aria-label="Close menu"
           >
             <X className="h-4 w-4" />
@@ -272,19 +351,20 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
               return (
                 <button
                   key={item.key}
+                  data-nav-item="true"
                   type="button"
                   onClick={() => {
                     setTab(item.key);
-                    setMobileOpen(false);
+                    closeMobileMenu();
                   }}
-                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-200 ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-200 active:scale-[0.98] ${
                     active
                       ? "bg-muted text-ink border border-edge shadow-sm translate-x-0.5"
                       : "text-ash hover:text-ink hover:bg-muted/50 border border-transparent hover:translate-x-0.5"
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={active ? "text-ink" : "text-ash"}>{item.icon}</span>
+                    <span className={active ? "text-accent" : "text-ash"}>{item.icon}</span>
                     <span className="truncate">{item.label}</span>
                   </span>
                   {typeof item.badge === "number" ? (
@@ -312,15 +392,19 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
         {renderSidebarContent(false)}
       </aside>
 
-      {mobileOpen ? (
+      {drawerMounted ? (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="relay-drawer-in w-60 bg-surface border-r border-edge h-full shadow-2xl">
+          <div
+            ref={drawerPanelRef}
+            className="w-64 bg-surface border-r border-edge h-full shadow-2xl will-change-transform"
+          >
             {renderSidebarContent(true)}
           </div>
           <button
+            ref={drawerBackdropRef}
             type="button"
-            className="relay-backdrop-in flex-1 bg-black/70 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
+            className="flex-1 bg-black/70 backdrop-blur-sm will-change-[opacity]"
+            onClick={closeMobileMenu}
             aria-label="Close navigation"
           />
         </div>
@@ -331,13 +415,13 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className="lg:hidden rounded-lg bg-muted border border-edge p-1.5 text-ink hover:border-ash/60 transition-colors"
+              onClick={() => (mobileOpen ? closeMobileMenu() : openMobileMenu())}
+              className="lg:hidden rounded-lg bg-muted border border-edge p-1.5 text-ink hover:border-ash/60 active:scale-90 transition-all"
               aria-label="Toggle menu"
             >
               {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <h1 className="text-sm font-bold tracking-[-0.025em] text-bone">
+            <h1 ref={titleRef} className="text-sm font-bold tracking-[-0.025em] text-bone">
               {allNavItems.find((n) => n.key === tab)?.label}
             </h1>
           </div>
@@ -383,7 +467,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
             </div>
           ) : null}
 
-          <div ref={contentRef}>
+          <div key={tab} ref={contentRef}>
             {tab === "overview" ? (
               <OverviewPanel
                 data={overview}

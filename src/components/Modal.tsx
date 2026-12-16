@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { X } from "lucide-react";
 import { Button3D } from "./Button3D";
@@ -22,43 +22,74 @@ export function Modal({
   maxWidthClass = "max-w-xl",
   children
 }: ModalProps) {
+  const [mounted, setMounted] = useState(open);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (open) {
+      setMounted(true);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!mounted) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
+
+    const backdrop = backdropRef.current;
     const panel = panelRef.current;
-    let ctx: gsap.Context | null = null;
-    if (panel) {
-      ctx = gsap.context(() => {
-        gsap.fromTo(
+    if (backdrop && panel) {
+      gsap.killTweensOf([backdrop, panel]);
+      if (open) {
+        const tl = gsap.timeline();
+        tl.fromTo(
+          backdrop,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.24, ease: "power2.out" },
+          0
+        );
+        tl.fromTo(
           panel,
-          { opacity: 0, y: 18, scale: 0.955 },
+          { opacity: 0, y: 22, scale: 0.94 },
           {
             opacity: 1,
             y: 0,
             scale: 1,
-            duration: 0.34,
-            ease: "power3.out",
+            duration: 0.36,
+            ease: "back.out(1.2)",
             clearProps: "transform,opacity"
-          }
+          },
+          0
         );
-      }, panel);
+      } else {
+        const tl = gsap.timeline({
+          onComplete: () => setMounted(false)
+        });
+        tl.to(
+          panel,
+          { opacity: 0, y: 14, scale: 0.96, duration: 0.2, ease: "power2.in" },
+          0
+        );
+        tl.to(
+          backdrop,
+          { opacity: 0, duration: 0.2, ease: "power2.in" },
+          0
+        );
+      }
     }
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (ctx) ctx.revert();
-    };
-  }, [open, onClose]);
 
-  if (!open) return null;
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, mounted, onClose]);
+
+  if (!mounted) return null;
 
   return (
     <div
-      className="relay-backdrop-in fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+      ref={backdropRef}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -74,7 +105,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink transition-colors shrink-0"
+            className="rounded-md bg-muted border border-edge p-1 text-ash hover:text-ink active:scale-90 transition-all shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />

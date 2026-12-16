@@ -2,10 +2,14 @@ import Database from "better-sqlite3";
 import path from "path";
 import { getDataDir } from "./config";
 
+export type ProviderApiType = "chat_completions" | "responses";
+
 export type ProviderRow = {
   id: string;
   name: string;
+  prefix: string;
   type: "openai" | "anthropic" | "custom";
+  api_type: ProviderApiType;
   base_url: string;
   api_keys_json: string;
   models_json: string;
@@ -24,9 +28,12 @@ export type ComboTarget = {
   thinking?: ThinkingLevel;
 };
 
+export type ComboStrategy = "fallback" | "round_robin" | "fastest";
+
 export type ComboRow = {
   id: string;
   name: string;
+  strategy: ComboStrategy;
   targets_json: string;
   enabled: number;
   created_at: string;
@@ -91,6 +98,17 @@ export type PromptInjectionSetting = {
 export type TokenCacheSetting = {
   enabled: boolean;
   ttlMinutes: number;
+};
+
+export type MediaAdapterPool = {
+  enabled: boolean;
+  roundRobin: boolean;
+  models: string[];
+};
+
+export type MediaAdaptersSetting = {
+  vision: MediaAdapterPool;
+  audio: MediaAdapterPool;
 };
 
 const globalDb = globalThis as typeof globalThis & {
@@ -225,6 +243,23 @@ function initSchema(db: Database.Database): void {
   if (!logCols.includes("fallback_trace")) {
     db.exec("ALTER TABLE usage_logs ADD COLUMN fallback_trace TEXT");
   }
+
+  const provCols = (db.prepare("PRAGMA table_info(providers)").all() as Array<{ name: string }>).map(
+    (c) => c.name
+  );
+  if (!provCols.includes("prefix")) {
+    db.exec("ALTER TABLE providers ADD COLUMN prefix TEXT NOT NULL DEFAULT ''");
+  }
+  if (!provCols.includes("api_type")) {
+    db.exec("ALTER TABLE providers ADD COLUMN api_type TEXT NOT NULL DEFAULT 'chat_completions'");
+  }
+
+  const comboCols = (db.prepare("PRAGMA table_info(combos)").all() as Array<{ name: string }>).map(
+    (c) => c.name
+  );
+  if (!comboCols.includes("strategy")) {
+    db.exec("ALTER TABLE combos ADD COLUMN strategy TEXT NOT NULL DEFAULT 'fallback'");
+  }
   insertSetting.run(
     "token_saver",
     JSON.stringify({ compressToolOutputs: true, efficiencyMode: "off" })
@@ -232,6 +267,13 @@ function initSchema(db: Database.Database): void {
   insertSetting.run(
     "debug_logging",
     JSON.stringify({ enabled: false })
+  );
+  insertSetting.run(
+    "media_adapters",
+    JSON.stringify({
+      vision: { enabled: false, roundRobin: false, models: [] },
+      audio: { enabled: false, roundRobin: false, models: [] }
+    } satisfies MediaAdaptersSetting)
   );
 
   insertSetting.run(
@@ -280,21 +322,21 @@ function initSchema(db: Database.Database): void {
   if (providerCount.c === 0) {
     const now = new Date().toISOString();
     const seedProvider = db.prepare(
-      `INSERT INTO providers (id, name, type, base_url, api_keys_json, models_json, enabled, last_status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO providers (id, name, prefix, type, api_type, base_url, api_keys_json, models_json, enabled, last_status, created_at)
+       VALUES (?, ?, ?, ?, 'chat_completions', ?, ?, ?, ?, ?, ?)`
     );
-    const defaults: Array<[string, string, "openai" | "anthropic" | "custom", string, string[]]> = [
-      ["prv_openai_default", "OpenAI", "openai", "https://api.openai.com/v1", ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"]],
-      ["prv_anthropic_default", "Anthropic (Claude)", "anthropic", "https://api.anthropic.com", ["claude-3-7-sonnet-latest", "claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"]],
-      ["prv_openrouter_default", "OpenRouter", "custom", "https://openrouter.ai/api/v1", ["openai/gpt-4o", "anthropic/claude-3.7-sonnet", "deepseek/deepseek-chat-v3-0324", "google/gemini-2.5-pro"]],
-      ["prv_gemini_default", "Google Gemini", "custom", "https://generativelanguage.googleapis.com/v1beta/openai", ["gemini-2.5-pro", "gemini-2.5-flash"]],
-      ["prv_deepseek_default", "DeepSeek", "custom", "https://api.deepseek.com/v1", ["deepseek-chat", "deepseek-reasoner"]],
-      ["prv_groq_default", "Groq", "custom", "https://api.groq.com/openai/v1", ["llama-3.3-70b-versatile", "qwen-qwq-32b"]],
-      ["prv_mistral_default", "Mistral AI", "custom", "https://api.mistral.ai/v1", ["mistral-large-latest", "codestral-latest"]],
-      ["prv_xai_default", "xAI (Grok)", "custom", "https://api.x.ai/v1", ["grok-3", "grok-3-mini"]]
+    const defaults: Array<[string, string, string, "openai" | "anthropic" | "custom", string, string[]]> = [
+      ["prv_openai_default", "OpenAI", "oa", "openai", "https://api.openai.com/v1", ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"]],
+      ["prv_anthropic_default", "Anthropic (Claude)", "an", "anthropic", "https://api.anthropic.com", ["claude-3-7-sonnet-latest", "claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"]],
+      ["prv_openrouter_default", "OpenRouter", "or", "custom", "https://openrouter.ai/api/v1", ["openai/gpt-4o", "anthropic/claude-3.7-sonnet", "deepseek/deepseek-chat-v3-0324", "google/gemini-2.5-pro"]],
+      ["prv_gemini_default", "Google Gemini", "gm", "custom", "https://generativelanguage.googleapis.com/v1beta/openai", ["gemini-2.5-pro", "gemini-2.5-flash"]],
+      ["prv_deepseek_default", "DeepSeek", "ds", "custom", "https://api.deepseek.com/v1", ["deepseek-chat", "deepseek-reasoner"]],
+      ["prv_groq_default", "Groq", "gq", "custom", "https://api.groq.com/openai/v1", ["llama-3.3-70b-versatile", "qwen-qwq-32b"]],
+      ["prv_mistral_default", "Mistral AI", "ms", "custom", "https://api.mistral.ai/v1", ["mistral-large-latest", "codestral-latest"]],
+      ["prv_xai_default", "xAI (Grok)", "xa", "custom", "https://api.x.ai/v1", ["grok-3", "grok-3-mini"]]
     ];
-    for (const [id, name, type, url, models] of defaults) {
-      seedProvider.run(id, name, type, url, JSON.stringify([]), JSON.stringify(models), 0, "unchecked", now);
+    for (const [id, name, prefix, type, url, models] of defaults) {
+      seedProvider.run(id, name, prefix, type, url, JSON.stringify([]), JSON.stringify(models), 0, "unchecked", now);
     }
   }
 }

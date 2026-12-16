@@ -27,7 +27,9 @@ function serializeProvider(row: ProviderRow) {
   return {
     id: row.id,
     name: row.name,
+    prefix: row.prefix || "",
     type: row.type,
+    api_type: row.api_type || "chat_completions",
     base_url: row.base_url,
     key_count: keys.length,
     masked_keys: keys.map(maskKey),
@@ -55,7 +57,9 @@ export async function POST(req: Request) {
 
   let body: {
     name?: string;
+    prefix?: string;
     type?: string;
+    api_type?: string;
     base_url?: string;
     api_keys?: string[] | string;
     models?: string[] | string;
@@ -68,7 +72,9 @@ export async function POST(req: Request) {
   }
 
   const name = sanitizeText(body.name, 80);
+  const prefix = sanitizeText(body.prefix, 32).toLowerCase().replace(/[^a-z0-9._-]/g, "");
   const type = body.type === "openai" || body.type === "anthropic" || body.type === "custom" ? body.type : "custom";
+  const apiType = body.api_type === "responses" ? "responses" : "chat_completions";
   const defaultUrl =
     type === "openai"
       ? "https://api.openai.com/v1"
@@ -104,9 +110,9 @@ export async function POST(req: Request) {
   const enabled = body.enabled === false ? 0 : 1;
 
   db.prepare(
-    `INSERT INTO providers (id, name, type, base_url, api_keys_json, models_json, enabled, last_status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'unchecked', ?)`
-  ).run(id, name, type, urlCheck.normalized, JSON.stringify(apiKeys), JSON.stringify(models), enabled, now);
+    `INSERT INTO providers (id, name, prefix, type, api_type, base_url, api_keys_json, models_json, enabled, last_status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unchecked', ?)`
+  ).run(id, name, prefix, type, apiType, urlCheck.normalized, JSON.stringify(apiKeys), JSON.stringify(models), enabled, now);
 
   const created = db.prepare("SELECT * FROM providers WHERE id = ?").get(id) as ProviderRow;
   return NextResponse.json({ provider: serializeProvider(created) }, { status: 201 });

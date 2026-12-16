@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, AlertTriangle, Check, Copy, Cpu, DatabaseZap, DollarSign, Download, Eye, KeyRound, Layers, RefreshCw } from "lucide-react";
+import { Activity, AlertTriangle, Check, Copy, Cpu, DatabaseZap, DollarSign, Download, KeyRound, Layers, RefreshCw } from "lucide-react";
 import type { Dict } from "@/lib/i18n";
 import { Button3D } from "./Button3D";
 import { Modal } from "./Modal";
 import { Topology3D } from "./Topology3D";
 import { UsageTrafficChart } from "./UsageTrafficChart";
-import type { GatewayLiveEvent, OverviewData, ProviderItem } from "./types";
+import type { GatewayLiveEvent, OverviewData, ProviderItem, UsageRange } from "./types";
 
 type OverviewPanelProps = {
   data: OverviewData | null;
@@ -16,6 +16,8 @@ type OverviewPanelProps = {
   origin: string;
   sseConnected: boolean;
   liveEvent: GatewayLiveEvent | null;
+  usageRange: UsageRange;
+  onUsageRangeChange: (r: UsageRange) => void;
   autoRefreshSec: 0 | 5 | 15;
   onAutoRefreshChange: (sec: 0 | 5 | 15) => void;
   onRefresh: () => void;
@@ -48,6 +50,8 @@ export function OverviewPanel({
   origin,
   sseConnected,
   liveEvent,
+  usageRange,
+  onUsageRangeChange,
   autoRefreshSec,
   onAutoRefreshChange,
   onRefresh
@@ -81,6 +85,16 @@ export function OverviewPanel({
 
   const base = data?.tunnel.running && data?.tunnel.url ? data.tunnel.url : origin || "http://localhost:20128";
   const maxModelTokens = Math.max(1, ...(data?.model_usage.map((m) => m.tokens) || [1]));
+
+  const formatRelative = (iso: string): string => {
+    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diffSec < 60) return `${diffSec}s ago`;
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
 
   const parseTrace = (raw?: string | null): string[] => {
     if (!raw) return [];
@@ -178,63 +192,101 @@ export function OverviewPanel({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="relay-surface rounded-xl p-4">
-          <div className="flex items-center justify-between text-ash text-xs">
-            <span>{t.totalTokens}</span>
-            <Cpu className="h-3.5 w-3.5 text-ash" />
-          </div>
-          <div className="font-display text-2xl font-semibold text-ink mt-2 tabular-nums">
-            {(data?.totals.total_tokens || 0).toLocaleString()}
-          </div>
-          {data?.totals.total_saved_tokens ? (
-            <div className="text-[11px] font-mono text-mint mt-1 tabular-nums">
-              -{data.totals.total_saved_tokens.toLocaleString()} saved
-            </div>
-          ) : null}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="inline-flex items-center rounded-control bg-surface border border-edge p-1 gap-0.5">
+          {(
+            [
+              ["today", "Today"],
+              ["24h", "24h"],
+              ["7d", "7D"],
+              ["30d", "30D"],
+              ["all", "All"]
+            ] as Array<[UsageRange, string]>
+          ).map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => onUsageRangeChange(val)}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                usageRange === val
+                  ? "bg-muted text-ink border border-edge"
+                  : "text-ash hover:text-ink border border-transparent"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
         </div>
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-ash">
+          <span className={`h-2 w-2 rounded-full ${sseConnected ? "bg-mint" : "bg-ash/40"}`} />
+          <span>{sseConnected ? "Real-Time SSE" : "Reconnecting"}</span>
+        </div>
+      </div>
 
-        <div className="relay-surface rounded-xl p-4">
-          <div className="flex items-center justify-between text-ash text-xs">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="relay-surface rounded-panel p-4">
+          <div className="flex items-center justify-between text-ash text-[11px] uppercase tracking-wide">
             <span>{t.totalRequests}</span>
             <Activity className="h-3.5 w-3.5 text-ash" />
           </div>
           <div className="font-display text-2xl font-semibold text-ink mt-2 tabular-nums">
             {(data?.totals.total_requests || 0).toLocaleString()}
           </div>
+          <div className="text-[11px] text-ash mt-1 tabular-nums">
+            {data?.totals.active_keys || 0} keys · {data?.totals.active_providers || 0} prov
+          </div>
         </div>
 
-        <div className="relay-surface rounded-xl p-4">
-          <div className="flex items-center justify-between text-ash text-xs">
-            <span>{t.cacheHits}</span>
-            <DatabaseZap className="h-3.5 w-3.5 text-mint" />
+        <div className="relay-surface rounded-panel p-4">
+          <div className="flex items-center justify-between text-ash text-[11px] uppercase tracking-wide">
+            <span>Input Tokens</span>
+            <Cpu className="h-3.5 w-3.5 text-ambermute" />
+          </div>
+          <div className="font-display text-2xl font-semibold text-ambermute mt-2 tabular-nums">
+            {(data?.totals.total_input_tokens ?? data?.totals.total_tokens ?? 0).toLocaleString()}
+          </div>
+          {data?.totals.total_saved_tokens ? (
+            <div className="text-[11px] font-mono text-mint mt-1 tabular-nums">
+              -{data.totals.total_saved_tokens.toLocaleString()} RTK saved
+            </div>
+          ) : null}
+        </div>
+
+        <div className="relay-surface rounded-panel p-4">
+          <div className="flex items-center justify-between text-ash text-[11px] uppercase tracking-wide">
+            <span>Cached</span>
+            <DatabaseZap className="h-3.5 w-3.5 text-slateaccent" />
+          </div>
+          <div className="font-display text-2xl font-semibold text-slateaccent mt-2 tabular-nums">
+            {(data?.totals.total_cached_tokens ?? 0).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-ash mt-1 tabular-nums">
+            {(data?.totals.cache_hits || 0).toLocaleString()} hits
+          </div>
+        </div>
+
+        <div className="relay-surface rounded-panel p-4">
+          <div className="flex items-center justify-between text-ash text-[11px] uppercase tracking-wide">
+            <span>Output Tokens</span>
+            <KeyRound className="h-3.5 w-3.5 text-mint" />
           </div>
           <div className="font-display text-2xl font-semibold text-mint mt-2 tabular-nums">
-            {(data?.totals.cache_hits || 0).toLocaleString()}
+            {(data?.totals.total_output_tokens ?? 0).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-ash mt-1 tabular-nums">
+            avg {data?.totals.avg_latency || 0} ms
           </div>
         </div>
 
-        <div className="relay-surface rounded-xl p-4">
-          <div className="flex items-center justify-between text-ash text-xs">
-            <span>{t.activeKeys}</span>
-            <KeyRound className="h-3.5 w-3.5 text-ash" />
-          </div>
-          <div className="font-display text-2xl font-semibold text-ink mt-2 tabular-nums">
-            {data?.totals.active_keys || 0}
-            <span className="text-xs font-sans font-normal text-ash ml-2">
-              / {data?.totals.active_providers || 0} {t.navProviders.toLowerCase()}
-            </span>
-          </div>
-        </div>
-
-        <div className="relay-surface rounded-xl p-4 col-span-2 lg:col-span-1">
-          <div className="flex items-center justify-between text-ash text-xs">
+        <div className="relay-surface rounded-panel p-4 col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between text-ash text-[11px] uppercase tracking-wide">
             <span>{t.estimatedCost}</span>
-            <DollarSign className="h-3.5 w-3.5 text-mint" />
+            <DollarSign className="h-3.5 w-3.5 text-ambermute" />
           </div>
           <div className="font-display text-2xl font-semibold text-ink mt-2 tabular-nums">
-            ${(data?.totals.total_estimated_cost_usd || 0).toFixed(4)}
+            ~${(data?.totals.total_estimated_cost_usd || 0).toFixed(4)}
           </div>
+          <div className="text-[11px] text-ash mt-1">Estimated</div>
         </div>
       </div>
 
@@ -306,50 +358,43 @@ export function OverviewPanel({
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-edge text-ash">
-                    <th className="pb-2.5 pr-3 font-medium">Model</th>
-                    <th className="pb-2.5 pr-3 font-medium">Key</th>
-                    <th className="pb-2.5 pr-3 font-medium">Tokens</th>
-                    <th className="pb-2.5 pr-3 font-medium">Latency</th>
-                    <th className="pb-2.5 pr-2 font-medium">Status</th>
-                    <th className="pb-2.5 font-medium text-right">Inspect</th>
+                    <th className="pb-2.5 pr-2 font-medium">Model</th>
+                    <th className="pb-2.5 px-1.5 font-medium text-right whitespace-nowrap">In / Out</th>
+                    <th className="pb-2.5 pl-1.5 font-medium text-right whitespace-nowrap">When</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-edge/60 tabular-nums">
                   {data.recent_logs.slice(0, 10).map((log) => (
-                    <tr key={log.id} className="text-ink/90 hover:bg-muted/40 transition-colors">
-                      <td className="py-2.5 pr-3 font-mono text-[11px]">{log.model}</td>
-                      <td className="py-2.5 pr-3 text-ash">{log.api_key_name || "-"}</td>
-                      <td className="py-2.5 pr-3 font-mono">
-                        {log.cached ? (
-                          <span className="text-mint">CACHE</span>
-                        ) : (
-                          log.total_tokens.toLocaleString()
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ash">{log.latency_ms} ms</td>
-                      <td className="py-2.5 pr-2">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-medium ${
-                            log.status_code < 400 ? "text-mint" : "text-coral"
-                          }`}
-                        >
+                    <tr
+                      key={log.id}
+                      onClick={() => {
+                        if (!inspectLoading) void openInspector(log.id);
+                      }}
+                      className="text-ink/90 hover:bg-muted/40 transition-colors cursor-pointer"
+                      title="Tap to inspect request payload"
+                    >
+                      <td className="py-2.5 pr-2 max-w-[130px] sm:max-w-[250px]">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${
+                            className={`h-2 w-2 rounded-full shrink-0 ${
                               log.status_code < 400 ? "bg-mint" : "bg-coral"
                             }`}
                           />
-                          {log.status_code}
-                        </span>
+                          <span className="font-mono text-[11px] truncate text-ink">{log.model}</span>
+                        </div>
                       </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openInspector(log.id)}
-                          disabled={inspectLoading}
-                          className="inline-flex items-center gap-1 rounded-md bg-canvas border border-edge px-2 py-1 text-[11px] text-ash hover:text-ink"
-                        >
-                          <Eye className="h-3 w-3" />
-                        </button>
+                      <td className="py-2.5 px-1.5 font-mono text-[10px] sm:text-[11px] text-right whitespace-nowrap">
+                        {log.cached ? (
+                          <span className="text-mint">CACHE</span>
+                        ) : (
+                          <span>
+                            <span className="text-ambermute">{(log.prompt_tokens ?? 0).toLocaleString()}↑</span>{" "}
+                            <span className="text-mint">{(log.completion_tokens ?? log.total_tokens).toLocaleString()}↓</span>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-1.5 text-ash text-[10px] sm:text-[11px] text-right whitespace-nowrap">
+                        {formatRelative(log.created_at)}
                       </td>
                     </tr>
                   ))}

@@ -44,6 +44,15 @@ export type DebugLoggingConfig = {
   enabled: boolean;
 };
 
+export type ConsoleLogEntry = {
+  id: number;
+  ts: string;
+  level: "info" | "warn" | "error";
+  message: string;
+};
+
+export type UsageRange = "today" | "24h" | "7d" | "30d" | "all";
+
 export type GatewayLiveEvent = {
   type: "gateway_request";
   id: number;
@@ -64,6 +73,9 @@ export type OverviewData = {
   totals: {
     total_requests: number;
     total_tokens: number;
+    total_input_tokens?: number;
+    total_output_tokens?: number;
+    total_cached_tokens?: number;
     cache_hits: number;
     avg_latency: number;
     total_saved_tokens?: number;
@@ -86,6 +98,8 @@ export type OverviewData = {
     api_key_name: string | null;
     provider_id: string | null;
     model: string;
+    prompt_tokens?: number;
+    completion_tokens?: number;
     total_tokens: number;
     saved_tokens?: number;
     cached: number;
@@ -102,6 +116,11 @@ export type OverviewData = {
     webhook_notifications?: WebhookConfig;
     token_saver?: TokenSaverConfig;
     debug_logging?: DebugLoggingConfig;
+    require_api_key?: boolean;
+    media_adapters?: {
+      vision: { enabled: boolean; roundRobin: boolean; models: string[] };
+      audio: { enabled: boolean; roundRobin: boolean; models: string[] };
+    };
   };
   tunnel: TunnelInfo;
 };
@@ -123,7 +142,9 @@ export type ApiKeyItem = {
 export type ProviderItem = {
   id: string;
   name: string;
+  prefix?: string;
   type: "openai" | "anthropic" | "custom";
+  api_type?: "chat_completions" | "responses";
   base_url: string;
   key_count: number;
   masked_keys: string[];
@@ -135,9 +156,12 @@ export type ProviderItem = {
 
 export type ThinkingLevel = "default" | "off" | "minimal" | "low" | "medium" | "high" | "max";
 
+export type ComboStrategy = "fallback" | "round_robin" | "fastest";
+
 export type ComboItem = {
   id: string;
   name: string;
+  strategy?: ComboStrategy;
   targets: Array<{ providerId: string; model: string; thinking?: ThinkingLevel }>;
   enabled: boolean;
   created_at: string;

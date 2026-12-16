@@ -16,6 +16,7 @@ export async function GET() {
     combos: rows.map((r) => ({
       id: r.id,
       name: r.name,
+      strategy: r.strategy || "fallback",
       targets: JSON.parse(r.targets_json || "[]") as ComboTarget[],
       enabled: r.enabled === 1,
       created_at: r.created_at
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   if (!isAdminAuthenticated()) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  let body: { name?: string; targets?: ComboTarget[] };
+  let body: { name?: string; strategy?: string; targets?: ComboTarget[] };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
   }
 
   const name = sanitizeText(body.name, 80);
+  const strategy = body.strategy === "round_robin" || body.strategy === "fastest" ? body.strategy : "fallback";
   const allowedThinking = new Set<ThinkingLevel>(["default", "off", "minimal", "low", "medium", "high", "max"]);
   const targets = Array.isArray(body.targets)
     ? body.targets
@@ -57,11 +59,11 @@ export async function POST(req: Request) {
   const now = new Date().toISOString();
   try {
     db.prepare(
-      `INSERT INTO combos (id, name, targets_json, enabled, created_at) VALUES (?, ?, ?, 1, ?)`
-    ).run(id, name, JSON.stringify(targets), now);
+      `INSERT INTO combos (id, name, strategy, targets_json, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?)`
+    ).run(id, name, strategy, JSON.stringify(targets), now);
   } catch {
     return NextResponse.json({ error: "Combo name already exists" }, { status: 409 });
   }
 
-  return NextResponse.json({ combo: { id, name, targets, enabled: true, created_at: now } }, { status: 201 });
+  return NextResponse.json({ combo: { id, name, strategy, targets, enabled: true, created_at: now } }, { status: 201 });
 }

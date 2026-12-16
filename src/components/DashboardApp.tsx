@@ -13,12 +13,13 @@ import {
   Server,
   Settings2,
   Sliders,
+  Terminal,
   Wrench,
   X
 } from "lucide-react";
 import { dictionaries, type Lang } from "@/lib/i18n";
 import { Button3D } from "./Button3D";
-import { ControlsPanel, SystemPanel, TunnelPanel } from "./ControlsSystemPanel";
+import { ConsoleLogPanel, ControlsPanel, SystemPanel, TunnelPanel } from "./ControlsSystemPanel";
 import { KeysPanel } from "./KeysPanel";
 import { LangSwitcher } from "./LangSwitcher";
 import { OverviewPanel } from "./OverviewPanel";
@@ -29,12 +30,14 @@ import type {
   ApiKeyItem,
   BlacklistItem,
   ComboItem,
+  ConsoleLogEntry,
   GatewayLiveEvent,
   OverviewData,
-  ProviderItem
+  ProviderItem,
+  UsageRange
 } from "./types";
 
-type TabKey = "overview" | "keys" | "providers" | "combos" | "playground" | "tools" | "controls" | "tunnel" | "system";
+type TabKey = "overview" | "keys" | "providers" | "combos" | "playground" | "tools" | "controls" | "console" | "tunnel" | "system";
 
 type ToastItem = {
   id: number;
@@ -56,6 +59,8 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
   const [isDefaultPass, setIsDefaultPass] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
   const [liveEvent, setLiveEvent] = useState<GatewayLiveEvent | null>(null);
+  const [usageRange, setUsageRange] = useState<UsageRange>("all");
+  const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
   const [autoRefreshSec, setAutoRefreshSec] = useState<0 | 5 | 15>(0);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
@@ -75,7 +80,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
   const fetchAll = useCallback(async () => {
     const [meRes, ovRes, kRes, pRes, cRes, bRes] = await Promise.all([
       fetch("/api/auth/me"),
-      fetch("/api/admin/overview"),
+      fetch(`/api/admin/overview?range=${usageRange}`),
       fetch("/api/admin/keys"),
       fetch("/api/admin/providers"),
       fetch("/api/admin/combos"),
@@ -94,7 +99,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
     if (pRes.ok) setProviders(((await pRes.json()) as { providers: ProviderItem[] }).providers || []);
     if (cRes.ok) setCombos(((await cRes.json()) as { combos: ComboItem[] }).combos || []);
     if (bRes.ok) setBlacklist(((await bRes.json()) as { items: BlacklistItem[] }).items || []);
-  }, [onLogout]);
+  }, [onLogout, usageRange]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -109,6 +114,25 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
     es.onopen = () => setSseConnected(true);
     es.onerror = () => setSseConnected(false);
     es.addEventListener("connected", () => setSseConnected(true));
+    es.addEventListener("console_snapshot", (ev: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(String(ev.data)) as { logs?: ConsoleLogEntry[] };
+        if (Array.isArray(parsed.logs)) setConsoleLogs(parsed.logs);
+      } catch {
+        return;
+      }
+    });
+    es.addEventListener("console_log", (ev: MessageEvent) => {
+      try {
+        const entry = JSON.parse(String(ev.data)) as ConsoleLogEntry;
+        setConsoleLogs((prev) => [...prev.slice(-199), entry]);
+      } catch {
+        return;
+      }
+    });
+    es.addEventListener("console_cleared", () => {
+      setConsoleLogs([]);
+    });
     es.addEventListener("gateway_request", (ev: MessageEvent) => {
       try {
         const parsed = JSON.parse(String(ev.data)) as GatewayLiveEvent;
@@ -161,6 +185,7 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
       title: t.navGroupOps,
       items: [
         { key: "controls", label: t.navControls, icon: <Sliders className="h-4 w-4" /> },
+        { key: "console", label: "Console Log", icon: <Terminal className="h-4 w-4" />, badge: consoleLogs.length },
         { key: "tunnel", label: t.navTunnel, icon: <Globe className="h-4 w-4" /> },
         { key: "system", label: t.navSystem, icon: <Settings2 className="h-4 w-4" /> }
       ]
@@ -322,19 +347,22 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
                 origin={origin}
                 sseConnected={sseConnected}
                 liveEvent={liveEvent}
+                usageRange={usageRange}
+                onUsageRangeChange={setUsageRange}
                 autoRefreshSec={autoRefreshSec}
                 onAutoRefreshChange={setAutoRefreshSec}
                 onRefresh={fetchAll}
               />
             ) : null}
             {tab === "keys" ? (
-              <KeysPanel keys={keys} t={t} onRefresh={fetchAll} onNotify={notify} />
+              <KeysPanel keys={keys} requireApiKey={overview?.settings.require_api_key ?? true} t={t} onRefresh={fetchAll} onNotify={notify} />
             ) : null}
             {tab === "providers" ? (
               <ProvidersPanel providers={providers} t={t} onRefresh={fetchAll} onNotify={notify} />
             ) : null}
             {tab === "combos" ? (
               <CombosPanel
+              mediaAdapters={overview?.settings.media_adapters}
                 combos={combos}
                 providers={providers}
                 t={t}
@@ -377,6 +405,17 @@ export function DashboardApp({ lang, onLangChange, onLogout }: DashboardAppProps
                 t={t}
                 onRefresh={fetchAll}
                 onNotify={notify}
+              />
+            ) : null}
+            {tab === "console" ? (
+              <ConsoleLogPanel
+                logs={consoleLogs}
+                sseConnected={sseConnected}
+                onClear={async () => {
+                  await fetch("/api/admin/logs/console", { method: "DELETE" });
+                  setConsoleLogs([]);
+                  notify("Console cleared");
+                }}
               />
             ) : null}
             {tab === "tunnel" ? (

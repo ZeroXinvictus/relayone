@@ -20,6 +20,8 @@ export async function PATCH(req: Request, context: { params: { id: string } }) {
 
   let body: {
     name?: string;
+    prefix?: string;
+    api_type?: string;
     base_url?: string;
     api_keys?: string[] | string;
     models?: string[] | string;
@@ -32,6 +34,8 @@ export async function PATCH(req: Request, context: { params: { id: string } }) {
   }
 
   const nextName = body.name !== undefined ? sanitizeText(body.name, 80) : existing.name;
+  const nextPrefix = body.prefix !== undefined ? sanitizeText(body.prefix, 32).toLowerCase().replace(/[^a-z0-9._-]/g, "") : (existing.prefix || "");
+  const nextApiType = body.api_type !== undefined ? (body.api_type === "responses" ? "responses" : "chat_completions") : (existing.api_type || "chat_completions");
   let nextBaseUrl = existing.base_url;
   if (body.base_url !== undefined) {
     const check = validateUpstreamUrl(body.base_url);
@@ -67,8 +71,8 @@ export async function PATCH(req: Request, context: { params: { id: string } }) {
   const nextEnabled = body.enabled !== undefined ? (body.enabled ? 1 : 0) : existing.enabled;
 
   db.prepare(
-    `UPDATE providers SET name = ?, base_url = ?, api_keys_json = ?, models_json = ?, enabled = ? WHERE id = ?`
-  ).run(nextName, nextBaseUrl, nextKeysJson, nextModelsJson, nextEnabled, existing.id);
+    `UPDATE providers SET name = ?, prefix = ?, api_type = ?, base_url = ?, api_keys_json = ?, models_json = ?, enabled = ? WHERE id = ?`
+  ).run(nextName, nextPrefix, nextApiType, nextBaseUrl, nextKeysJson, nextModelsJson, nextEnabled, existing.id);
 
   return NextResponse.json({ ok: true });
 }

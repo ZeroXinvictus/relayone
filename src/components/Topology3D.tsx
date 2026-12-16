@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import * as THREE from "three";
+import { useMemo, useState } from "react";
+import { Maximize2, Minus, Plus } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
 import type { CooldownItem, GatewayLiveEvent, ProviderItem } from "./types";
 
 type Topology3DProps = {
@@ -10,388 +11,204 @@ type Topology3DProps = {
   activeKeys: number;
   tunnelRunning: boolean;
   totalRequests: number;
-  sseConnected: boolean;
-  liveEvent: GatewayLiveEvent | null;
+  sseConnected?: boolean;
+  liveEvent?: GatewayLiveEvent | null;
 };
 
-type UpstreamNode = {
-  id: string;
-  name: string;
-  state: "online" | "cooldown" | "standby";
-  keyCount: number;
-};
-
-type ActivePulse = {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  curve: THREE.QuadraticBezierCurve3;
-  nextCurve: THREE.QuadraticBezierCurve3 | null;
-  nextColor: number;
-  t: number;
-  speed: number;
-};
+type NodeState = "active" | "error" | "idle";
 
 export function Topology3D({
   providers,
   cooldowns,
-  activeKeys,
-  tunnelRunning,
   totalRequests,
-  sseConnected,
-  liveEvent
+  sseConnected = false,
+  liveEvent = null
 }: Topology3DProps) {
-  const hostRef = useRef<HTMLDivElement | null>(null);
-  const firePulseRef = useRef<((evt: GatewayLiveEvent) => void) | null>(null);
+  const [zoom, setZoom] = useState(1);
 
-  const upstreams = useMemo<UpstreamNode[]>(() => {
-    const cooldownSet = new Set(cooldowns.map((c) => c.providerId));
-    const sorted = [...providers].sort((a, b) => Number(b.key_count > 0) - Number(a.key_count > 0));
-    return sorted.slice(0, 6).map((p) => {
-      const isCooling = cooldownSet.has(p.id);
-      const isOnline = !isCooling && p.enabled && p.key_count > 0;
-      return {
-        id: p.id,
-        name: p.name,
-        state: isCooling ? "cooldown" : isOnline ? "online" : "standby",
-        keyCount: p.key_count
-      };
+  const cooldownIds = useMemo(() => new Set(cooldowns.map((c) => c.providerId)), [cooldowns]);
+
+  const visibleNodes = useMemo(() => {
+    const list = providers.slice(0, 6);
+    const total = Math.max(1, list.length);
+    const cx = 240;
+    const cy = 140;
+    const rx = 152;
+    const ry = 92;
+
+    return list.map((p, idx) => {
+      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / total;
+      const x = cx + Math.cos(angle) * rx;
+      const y = cy + Math.sin(angle) * ry;
+      let state: NodeState = "idle";
+      if (cooldownIds.has(p.id) || p.last_status === "offline") {
+        state = "error";
+      } else if (p.enabled && p.key_count > 0) {
+        state = "active";
+      }
+      const isLiveHit = liveEvent?.providerId === p.id;
+      return { provider: p, x, y, state, isLiveHit };
     });
-  }, [providers, cooldowns]);
+  }, [providers, cooldownIds, liveEvent]);
 
-  const clientNodes = useMemo(
-    () => [
-      { id: "openai", label: "OpenAI /v1", active: true },
-      { id: "anthropic", label: "Anthropic /v1/messages", active: true },
-      { id: "keys", label: `${activeKeys} Active Keys`, active: activeKeys > 0 },
-      { id: "tunnel", label: tunnelRunning ? "Cloudflared Tunnel" : "Localhost :20128", active: true }
-    ],
-    [activeKeys, tunnelRunning]
-  );
+  const activeCount = visibleNodes.filter((n) => n.state === "active").length;
 
-  useEffect(() => {
-    if (liveEvent && firePulseRef.current) {
-      firePulseRef.current(liveEvent);
-    }
-  }, [liveEvent]);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    let renderer: THREE.WebGLRenderer | null = null;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    } catch {
-      return;
-    }
-
-    const width = host.clientWidth || 720;
-    const height = host.clientHeight || 260;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    host.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-    camera.position.set(0, 0.35, 9.2);
-    camera.lookAt(0, 0, 0);
-
-    const root = new THREE.Group();
-    scene.add(root);
-
-    const ambientLight = new THREE.AmbientLight(0xdbe2ef, 1.1);
-    scene.add(ambientLight);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
-    keyLight.position.set(4, 6, 7);
-    scene.add(keyLight);
-
-    const gridHelper = new THREE.GridHelper(14, 18, 0x40424a, 0x292a30);
-    gridHelper.position.y = -2.2;
-    const gridMat = gridHelper.material as THREE.Material;
-    gridMat.transparent = true;
-    gridMat.opacity = 0.38;
-    root.add(gridHelper);
-
-    const disposables: Array<{ dispose: () => void }> = [];
-
-    const hubGeom = new THREE.OctahedronGeometry(0.66, 0);
-    const hubMat = new THREE.MeshStandardMaterial({
-      color: 0x32343b,
-      metalness: 0.35,
-      roughness: 0.45
-    });
-    const hubMesh = new THREE.Mesh(hubGeom, hubMat);
-    root.add(hubMesh);
-    disposables.push(hubGeom, hubMat);
-
-    const hubEdgesGeom = new THREE.EdgesGeometry(hubGeom);
-    const hubEdgesMat = new THREE.LineBasicMaterial({ color: 0xebe7dd, transparent: true, opacity: 0.72 });
-    const hubEdges = new THREE.LineSegments(hubEdgesGeom, hubEdgesMat);
-    hubMesh.add(hubEdges);
-    disposables.push(hubEdgesGeom, hubEdgesMat);
-
-    const ringGeom = new THREE.TorusGeometry(0.95, 0.018, 12, 64);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x9db0ff, transparent: true, opacity: 0.45 });
-    const ringMesh = new THREE.Mesh(ringGeom, ringMat);
-    ringMesh.rotation.x = Math.PI / 2.2;
-    root.add(ringMesh);
-    disposables.push(ringGeom, ringMat);
-
-    const nodeGeom = new THREE.BoxGeometry(0.32, 0.32, 0.32);
-    const packetGeom = new THREE.SphereGeometry(0.08, 12, 12);
-    disposables.push(nodeGeom, packetGeom);
-
-    const hubPos = new THREE.Vector3(0, 0, 0);
-    const leftCurves = new Map<string, THREE.QuadraticBezierCurve3>();
-    const rightCurves = new Map<string, THREE.QuadraticBezierCurve3>();
-
-    const leftCount = clientNodes.length;
-    clientNodes.forEach((cn, idx) => {
-      const spread = 2.6;
-      const y = leftCount > 1 ? ((leftCount - 1) / 2 - idx) * (spread / (leftCount - 1)) : 0;
-      const z = (idx % 2 === 0 ? 1 : -1) * 0.45;
-      const pos = new THREE.Vector3(-4.1, y, z);
-
-      const mat = new THREE.MeshStandardMaterial({
-        color: cn.active ? 0x9db0ff : 0x3b4150,
-        metalness: 0.2,
-        roughness: 0.5
-      });
-      const mesh = new THREE.Mesh(nodeGeom, mat);
-      mesh.position.copy(pos);
-      root.add(mesh);
-      disposables.push(mat);
-
-      const mid = new THREE.Vector3(-2.05, y * 0.55, z + 0.55);
-      const curve = new THREE.QuadraticBezierCurve3(pos, mid, hubPos);
-      leftCurves.set(cn.id, curve);
-
-      const tubeGeom = new THREE.TubeGeometry(curve, 28, 0.016, 6, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
-        color: cn.active ? 0x64748b : 0x2e333e,
-        transparent: true,
-        opacity: cn.active ? 0.55 : 0.25
-      });
-      const tube = new THREE.Mesh(tubeGeom, tubeMat);
-      root.add(tube);
-      disposables.push(tubeGeom, tubeMat);
-    });
-
-    const rightItems = upstreams.length > 0 ? upstreams : [{ id: "empty", name: "Upstream", state: "standby" as const, keyCount: 0 }];
-    const rightCount = rightItems.length;
-    rightItems.forEach((up, idx) => {
-      const spread = rightCount > 3 ? 3.0 : 2.2;
-      const y = rightCount > 1 ? ((rightCount - 1) / 2 - idx) * (spread / (rightCount - 1)) : 0;
-      const z = (idx % 2 === 0 ? -1 : 1) * 0.55;
-      const pos = new THREE.Vector3(4.1, y, z);
-
-      const colorHex =
-        up.state === "online" ? 0x9fd3ae : up.state === "cooldown" ? 0xe5c07b : 0x4b5263;
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        metalness: 0.25,
-        roughness: 0.45
-      });
-      const mesh = new THREE.Mesh(nodeGeom, mat);
-      mesh.position.copy(pos);
-      root.add(mesh);
-      disposables.push(mat);
-
-      const mid = new THREE.Vector3(2.05, y * 0.55, z + 0.55);
-      const curve = new THREE.QuadraticBezierCurve3(hubPos, mid, pos);
-      rightCurves.set(up.id, curve);
-
-      const tubeGeom = new THREE.TubeGeometry(curve, 28, 0.018, 6, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: up.state === "standby" ? 0.25 : 0.62
-      });
-      const tube = new THREE.Mesh(tubeGeom, tubeMat);
-      root.add(tube);
-      disposables.push(tubeGeom, tubeMat);
-    });
-
-    const activePulses: ActivePulse[] = [];
-
-    firePulseRef.current = (evt: GatewayLiveEvent) => {
-      const inCurve = leftCurves.get(evt.format) || leftCurves.get("openai");
-      if (!inCurve) return;
-      const outCurve = evt.providerId ? rightCurves.get(evt.providerId) || null : null;
-      const outColor = evt.statusCode >= 400 ? 0xf08a8f : evt.cached ? 0x9db0ff : 0x9fd3ae;
-
-      const mat = new THREE.MeshBasicMaterial({ color: 0xebe7dd });
-      const mesh = new THREE.Mesh(packetGeom, mat);
-      inCurve.getPointAt(0, mesh.position);
-      root.add(mesh);
-
-      activePulses.push({
-        mesh,
-        mat,
-        curve: inCurve,
-        nextCurve: outCurve,
-        nextColor: outColor,
-        t: 0,
-        speed: 0.032
-      });
-    };
-
-    let targetRotY = 0;
-    let targetRotX = 0;
-    const onPointerMove = (e: MouseEvent) => {
-      const rect = host.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-      if (Math.abs(nx) <= 1.2 && Math.abs(ny) <= 1.2) {
-        targetRotY = nx * 0.16;
-        targetRotX = ny * 0.1;
-      }
-    };
-    window.addEventListener("mousemove", onPointerMove, { passive: true });
-
-    const onResize = () => {
-      if (!host || !renderer) return;
-      const w = host.clientWidth || 720;
-      const h = host.clientHeight || 260;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-    window.addEventListener("resize", onResize);
-
-    let rafId = 0;
-    const animate = () => {
-      if (!renderer) return;
-      if (!prefersReduced) {
-        hubMesh.rotation.y += 0.004;
-        ringMesh.rotation.z -= 0.003;
-        root.rotation.y += (targetRotY - root.rotation.y) * 0.05;
-        root.rotation.x += (targetRotX - root.rotation.x) * 0.05;
-
-        for (let i = activePulses.length - 1; i >= 0; i--) {
-          const p = activePulses[i];
-          p.t += p.speed;
-          if (p.t >= 1) {
-            if (p.nextCurve) {
-              p.curve = p.nextCurve;
-              p.nextCurve = null;
-              p.t = 0;
-              p.mat.color.setHex(p.nextColor);
-              p.curve.getPointAt(0, p.mesh.position);
-            } else {
-              root.remove(p.mesh);
-              p.mat.dispose();
-              activePulses.splice(i, 1);
-            }
-          } else {
-            p.curve.getPointAt(p.t, p.mesh.position);
-          }
-        }
-      }
-      renderer.render(scene, camera);
-      if (!prefersReduced) {
-        rafId = window.requestAnimationFrame(animate);
-      }
-    };
-    animate();
-
-    return () => {
-      firePulseRef.current = null;
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener("mousemove", onPointerMove);
-      window.removeEventListener("resize", onResize);
-      for (const p of activePulses) {
-        root.remove(p.mesh);
-        p.mat.dispose();
-      }
-      for (const d of disposables) {
-        d.dispose();
-      }
-      if (renderer) {
-        renderer.dispose();
-        if (renderer.domElement.parentNode === host) {
-          host.removeChild(renderer.domElement);
-        }
-      }
-    };
-  }, [clientNodes, upstreams]);
-
-  const onlineCount = upstreams.filter((u) => u.state === "online").length;
+  const zoomIn = () => setZoom((z) => Math.min(1.4, Number((z + 0.15).toFixed(2))));
+  const zoomOut = () => setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))));
+  const zoomReset = () => setZoom(1);
 
   return (
-    <div className="relay-surface rounded-xl overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-edge flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2.5">
-          <span className={`h-2 w-2 rounded-full ${sseConnected ? "bg-mint animate-pulse" : "bg-ambermute"}`} />
-          <h3 className="text-sm font-semibold text-ink">3D Live Routing Topology</h3>
-          <span className="text-[11px] font-mono text-ash tabular-nums">
-            {sseConnected ? "SSE Live" : "Reconnecting"} · {onlineCount}/{upstreams.length} online
-          </span>
+    <div className="relay-surface rounded-panel p-4 sm:p-5 space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${sseConnected ? "bg-mint" : "bg-ash/50"}`} />
+          <h3 className="text-sm font-semibold text-ink">Live Routing Graph</h3>
         </div>
-        <div className="flex items-center gap-3 text-[11px] text-ash">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-mint" />
-            Online
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-ambermute" />
-            Cooldown
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-slateaccent/60" />
-            Standby
-          </span>
+        <div className="font-mono text-[11px] text-ash tabular-nums">
+          {sseConnected ? "SSE Live" : "Standby"} · {activeCount}/{providers.length} active
         </div>
       </div>
 
-      <div className="relative bg-canvas/60 h-[250px] sm:h-[270px] w-full">
-        <div ref={hostRef} className="absolute inset-0 w-full h-full" />
+      <div className="relative h-[280px] sm:h-[310px] w-full rounded-control bg-canvas border border-edge overflow-hidden hero-grid">
+        <div
+          className="absolute inset-0 transition-transform duration-200 ease-out origin-center"
+          style={{ transform: `scale(${zoom})` }}
+        >
+          <svg
+            viewBox="0 0 480 280"
+            preserveAspectRatio="xMidYMid meet"
+            className="w-full h-full block"
+          >
+            {visibleNodes.map((node) => {
+              const stroke =
+                node.state === "active"
+                  ? "#9fd3ae"
+                  : node.state === "error"
+                  ? "#f08a8f"
+                  : "#40424a";
+              const mx = (240 + node.x) / 2;
+              const my = (140 + node.y) / 2 - (node.y < 140 ? 12 : -12);
+              return (
+                <g key={`edge-${node.provider.id}`}>
+                  <path
+                    d={`M 240 140 Q ${mx} ${my} ${node.x} ${node.y}`}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={node.isLiveHit ? 2.4 : node.state === "active" ? 1.5 : 1}
+                    strokeOpacity={node.state === "idle" ? 0.55 : 0.85}
+                    strokeDasharray={node.state === "idle" ? "4 4" : undefined}
+                  />
+                  {node.state === "active" ? (
+                    <circle r="2.6" fill="#9fd3ae">
+                      <animateMotion
+                        dur="2.8s"
+                        repeatCount="indefinite"
+                        path={`M 240 140 Q ${mx} ${my} ${node.x} ${node.y}`}
+                      />
+                    </circle>
+                  ) : null}
+                </g>
+              );
+            })}
+          </svg>
 
-        <div className="pointer-events-none absolute inset-y-0 left-3 sm:left-4 flex flex-col justify-center gap-2 z-10">
-          {clientNodes.map((cn) => (
-            <div
-              key={cn.id}
-              className="rounded-md bg-surface/90 border border-edge px-2.5 py-1 text-[11px] font-mono text-ink backdrop-blur-sm flex items-center gap-1.5"
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${cn.active ? "bg-slateaccent" : "bg-edge"}`} />
-              <span className="truncate max-w-[130px] sm:max-w-[165px]">{cn.label}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10">
-          <div className="rounded-md bg-surface/90 border border-edge px-3 py-1 text-[11px] font-mono text-ink backdrop-blur-sm tabular-nums">
-            {liveEvent
-              ? `${liveEvent.model} → ${liveEvent.providerName} (${liveEvent.statusCode} · ${liveEvent.latencyMs}ms)`
-              : `RelayOne Core · ${totalRequests.toLocaleString()} req`}
-          </div>
-        </div>
-
-        <div className="pointer-events-none absolute inset-y-0 right-3 sm:right-4 flex flex-col justify-center gap-1.5 z-10">
-          {upstreams.map((up) => (
-            <div
-              key={up.id}
-              className="rounded-md bg-surface/90 border border-edge px-2.5 py-1 text-[11px] font-mono text-ink backdrop-blur-sm flex items-center justify-between gap-2 min-w-[118px] sm:min-w-[140px]"
-            >
-              <span className="truncate max-w-[96px]">{up.name}</span>
-              <span
-                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                  up.state === "online"
-                    ? "bg-mint"
-                    : up.state === "cooldown"
-                    ? "bg-ambermute"
-                    : "bg-ash/40"
-                }`}
+          <div
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: "50%", top: "50%" }}
+          >
+            <div className="inline-flex items-center gap-2 rounded-control bg-surface border border-slateaccent/60 px-3 py-1.5 shadow-lg">
+              <img
+                src="/logos/relayone.png"
+                alt="RelayOne"
+                className="h-5 w-5 rounded border border-edge object-cover shrink-0"
               />
+              <div className="leading-none">
+                <div className="text-[11px] font-bold text-ink">RelayOne</div>
+                <div className="text-[9px] font-mono text-ash mt-0.5 tabular-nums">
+                  {totalRequests} req
+                </div>
+              </div>
             </div>
-          ))}
+          </div>
+
+          {visibleNodes.map((node) => {
+            const leftPct = (node.x / 480) * 100;
+            const topPct = (node.y / 280) * 100;
+            const dotCls =
+              node.state === "active"
+                ? "bg-mint"
+                : node.state === "error"
+                ? "bg-coral"
+                : "bg-ash/50";
+            return (
+              <div
+                key={`node-${node.provider.id}`}
+                className="absolute -translate-x-1/2 -translate-y-1/2"
+                style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+              >
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-lg bg-surface/95 border px-2 py-1 shadow-sm max-w-[124px] ${
+                    node.isLiveHit
+                      ? "border-mint"
+                      : node.state === "active"
+                      ? "border-mint/40"
+                      : node.state === "error"
+                      ? "border-coral/50"
+                      : "border-edge"
+                  }`}
+                >
+                  <BrandLogo brand={node.provider.name} size="sm" />
+                  <span className="text-[10px] font-medium text-ink truncate">
+                    {node.provider.name}
+                  </span>
+                  <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dotCls}`} />
+                </div>
+              </div>
+            );
+          })}
         </div>
+
+        <div className="absolute left-2.5 bottom-2.5 z-10 flex flex-col rounded-lg bg-surface/95 border border-edge overflow-hidden shadow">
+          <button
+            type="button"
+            onClick={zoomIn}
+            className="p-1.5 text-ash hover:text-ink hover:bg-muted transition-colors border-b border-edge"
+            aria-label="Zoom in"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={zoomOut}
+            className="p-1.5 text-ash hover:text-ink hover:bg-muted transition-colors border-b border-edge"
+            aria-label="Zoom out"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={zoomReset}
+            className="p-1.5 text-ash hover:text-ink hover:bg-muted transition-colors"
+            aria-label="Reset zoom"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 text-[11px] text-ash">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-mint" />
+          Active
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-coral" />
+          Error
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-ash/50" />
+          Idle
+        </span>
       </div>
     </div>
   );

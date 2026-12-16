@@ -6,9 +6,11 @@ import {
   getSetting,
   setSetting,
   type PromptInjectionSetting,
+  type MediaAdaptersSetting,
   type TokenCacheSetting,
   type WebhookSetting
 } from "@/lib/db";
+import { pushConsoleLog } from "@/lib/events";
 import { sanitizeText } from "@/lib/security";
 import { getWebhookSetting } from "@/lib/webhook";
 
@@ -48,6 +50,8 @@ export async function POST(req: Request) {
     webhook_notifications?: Partial<WebhookSetting>;
     token_saver?: { compressToolOutputs?: boolean; efficiencyMode?: "off" | "terse" | "yagni" };
     debug_logging?: { enabled?: boolean };
+    require_api_key?: boolean;
+    media_adapters?: Partial<MediaAdaptersSetting>;
   };
   try {
     body = (await req.json()) as typeof body;
@@ -135,6 +139,7 @@ export async function POST(req: Request) {
     );
     const mode = body.token_saver.efficiencyMode;
     const validMode = mode === "terse" || mode === "yagni" || mode === "off" ? mode : current.efficiencyMode;
+    pushConsoleLog("info", `[TokenSaver] RTK=${body.token_saver.compressToolOutputs !== undefined ? Boolean(body.token_saver.compressToolOutputs) : current.compressToolOutputs} mode=${validMode}`);
     setSetting("token_saver", {
       compressToolOutputs:
         body.token_saver.compressToolOutputs !== undefined
@@ -146,6 +151,31 @@ export async function POST(req: Request) {
 
   if (body.debug_logging) {
     setSetting("debug_logging", { enabled: Boolean(body.debug_logging.enabled) });
+    pushConsoleLog("info", `[Settings] Debug Inspector ${body.debug_logging.enabled ? "enabled" : "disabled"}`);
+  }
+
+  if (body.require_api_key !== undefined) {
+    const enabled = Boolean(body.require_api_key);
+    setSetting("require_api_key", { enabled });
+    pushConsoleLog("info", `[Security] Require API key ${enabled ? "ON" : "OFF (local open mode)"}`);
+  }
+
+  if (body.media_adapters) {
+    const current = getSetting<MediaAdaptersSetting>("media_adapters", {
+      vision: { enabled: false, roundRobin: false, models: [] },
+      audio: { enabled: false, roundRobin: false, models: [] }
+    });
+    const sanitizePool = (incoming: Partial<MediaAdaptersSetting["vision"]> | undefined, prev: MediaAdaptersSetting["vision"]) => ({
+      enabled: incoming?.enabled !== undefined ? Boolean(incoming.enabled) : prev.enabled,
+      roundRobin: incoming?.roundRobin !== undefined ? Boolean(incoming.roundRobin) : prev.roundRobin,
+      models: Array.isArray(incoming?.models)
+        ? incoming.models.map((m) => sanitizeText(String(m), 120)).filter(Boolean).slice(0, 50)
+        : prev.models
+    });
+    setSetting("media_adapters", {
+      vision: sanitizePool(body.media_adapters.vision, current.vision),
+      audio: sanitizePool(body.media_adapters.audio, current.audio)
+    });
   }
 
   return NextResponse.json({

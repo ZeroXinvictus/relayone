@@ -80,8 +80,8 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
         <div className="rounded-lg bg-canvas border border-edge p-2 overflow-hidden">
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-[160px] block"
-            preserveAspectRatio="none"
+            className="w-full h-auto min-h-[140px] block"
+            preserveAspectRatio="xMidYMid meet"
             onMouseLeave={() => setHoveredIdx(null)}
           >
             <defs>
@@ -126,7 +126,7 @@ export function UsageTrafficChart({ logs, title, emptyText }: UsageTrafficChartP
                   cy={pt.y}
                   r={hoveredIdx === idx ? 4.5 : 2.8}
                   fill={pt.item.status >= 400 ? "#f08a8f" : pt.item.cached ? "#9db0ff" : "#9fd3ae"}
-                  stroke="#14161B"
+                  stroke="#202126"
                   strokeWidth="1.5"
                 />
                 <rect

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/config";
-import { subscribeGatewayEvents } from "@/lib/events";
+import { getConsoleLogs, subscribeConsoleLogs, subscribeGatewayEvents } from "@/lib/events";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,10 +24,20 @@ export async function GET(req: Request) {
       };
 
       send("connected", { ok: true, ts: new Date().toISOString() });
+      send("console_snapshot", { logs: getConsoleLogs() });
 
-      const unsubscribe = subscribeGatewayEvents((evt) => {
+      const unsubGateway = subscribeGatewayEvents((evt) => {
         send("gateway_request", evt);
       });
+
+      const unsubConsole = subscribeConsoleLogs(
+        (entry) => {
+          send("console_log", entry);
+        },
+        () => {
+          send("console_cleared", { ok: true });
+        }
+      );
 
       const heartbeat = setInterval(() => {
         try {
@@ -39,7 +49,8 @@ export async function GET(req: Request) {
 
       cleanup = () => {
         clearInterval(heartbeat);
-        unsubscribe();
+        unsubGateway();
+        unsubConsole();
         cleanup = null;
       };
 

@@ -14,10 +14,35 @@ import { getWebhookSetting } from "@/lib/webhook";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+function resolveSinceIso(rangeParam: string | null): string | null {
+  const now = new Date();
+  if (rangeParam === "today") {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return start.toISOString();
+  }
+  if (rangeParam === "24h") {
+    return new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  }
+  if (rangeParam === "7d") {
+    return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
+  if (rangeParam === "30d") {
+    return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  }
+  return null;
+}
+
+export async function GET(req: Request) {
   if (!isAdminAuthenticated()) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const url = new URL(req.url);
+  const range = url.searchParams.get("range") || "all";
+  const sinceIso = resolveSinceIso(range);
+  const whereClause = sinceIso ? "WHERE created_at >= ?" : "";
+  const whereAliasClause = sinceIso ? "WHERE u.created_at >= ?" : "";
+  const params = sinceIso ? [sinceIso] : [];
 
   const db = getDb();
   const totals = db
@@ -25,14 +50,21 @@ export async function GET() {
       `SELECT
         COUNT(*) as total_requests,
         COALESCE(SUM(total_tokens), 0) as total_tokens,
+        COALESCE(SUM(prompt_tokens), 0) as total_input_tokens,
+        COALESCE(SUM(completion_tokens), 0) as total_output_tokens,
+        COALESCE(SUM(CASE WHEN cached = 1 THEN total_tokens ELSE 0 END), 0) as total_cached_tokens,
         COALESCE(SUM(cached), 0) as cache_hits,
         COALESCE(AVG(latency_ms), 0) as avg_latency,
         COALESCE(SUM(saved_tokens), 0) as total_saved_tokens
-       FROM usage_logs`
+       FROM usage_logs
+       ${whereClause}`
     )
-    .get() as {
+    .get(...params) as {
     total_requests: number;
     total_tokens: number;
+    total_input_tokens: number;
+    total_output_tokens: number;
+    total_cached_tokens: number;
     cache_hits: number;
     avg_latency: number;
     total_saved_tokens: number;
@@ -61,11 +93,12 @@ export async function GET() {
         COALESCE(SUM(completion_tokens), 0) as completion_tokens,
         COALESCE(SUM(cached), 0) as cache_hits
        FROM usage_logs
+       ${whereClause}
        GROUP BY model
        ORDER BY tokens DESC
        LIMIT 12`
     )
-    .all() as Array<{
+    .all(...params) as Array<{
     model: string;
     requests: number;
     tokens: number;
@@ -92,10 +125,11 @@ export async function GET() {
       `SELECT u.*, k.name as api_key_name
        FROM usage_logs u
        LEFT JOIN api_keys k ON k.id = u.api_key_id
+       ${whereAliasClause}
        ORDER BY u.id DESC
        LIMIT 20`
     )
-    .all();
+    .all(...params);
 
   const promptInjection = getSetting<PromptInjectionSetting>("prompt_injection", {
     enabled: false,
@@ -108,8 +142,14 @@ export async function GET() {
   const webhookNotifications = getWebhookSetting();
   const tokenSaver = getSetting("token_saver", { compressToolOutputs: true, efficiencyMode: "off" });
   const debugLogging = getSetting("debug_logging", { enabled: false });
+  const requireApiKey = getSetting<{ enabled: boolean }>("require_api_key", { enabled: true }).enabled;
+  const mediaAdapters = getSetting("media_adapters", {
+    vision: { enabled: false, roundRobin: false, models: [] },
+    audio: { enabled: false, roundRobin: false, models: [] }
+  });
 
   return NextResponse.json({
+    range,
     totals: {
       ...totals,
       avg_latency: Math.round(totals.avg_latency || 0),
@@ -127,7 +167,9 @@ export async function GET() {
       token_cache: tokenCache,
       webhook_notifications: webhookNotifications,
       token_saver: tokenSaver,
-      debug_logging: debugLogging
+      debug_logging: debugLogging,
+      require_api_key: requireApiKey,
+      media_adapters: mediaAdapters
     },
     tunnel: getTunnelStatus()
   });

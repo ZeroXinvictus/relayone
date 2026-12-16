@@ -17,6 +17,7 @@ import {
   Globe,
   Key,
   Sparkles,
+  Terminal,
   Trash2,
   Upload,
   Zap
@@ -26,6 +27,7 @@ import { Button3D } from "./Button3D";
 import { ConfirmDialog } from "./Modal";
 import type {
   BlacklistItem,
+  ConsoleLogEntry,
   CooldownItem,
   DebugLoggingConfig,
   PricingItem,
@@ -288,53 +290,162 @@ export function ControlsPanel({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="relay-surface rounded-xl p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
-                <Zap className="h-4 w-4 text-mint" />
-                Token Saver &amp; Efficiency Modes
-              </h3>
-              <p className="text-xs text-ash mt-1">
-                Compresses verbose tool outputs (ANSI, repeated log lines, long diffs) before upstream forwarding and tracks saved tokens.
-              </p>
-            </div>
-            <Button3D
-              variant={compressTools ? "mint" : "neutral"}
-              size="sm"
-              onClick={() => setCompressTools(!compressTools)}
-            >
-              {compressTools ? "RTK On" : "RTK Off"}
-            </Button3D>
+        <div className="relay-surface rounded-panel p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
+              <Zap className="h-4 w-4 text-mint" />
+              Token Saver
+            </h3>
+            <span className="text-[11px] font-mono text-mint">Instant Sync</span>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-[11px] font-medium text-ash">Output Efficiency Mode</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {efficiencyOptions.map((opt) => {
-                const selected = efficiencyMode === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => setEfficiencyMode(opt.key)}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      selected
-                        ? "bg-muted border-slateaccent text-ink"
-                        : "bg-canvas border-edge text-ash hover:text-ink"
-                    }`}
-                  >
-                    <div className="text-xs font-medium">{opt.label}</div>
-                    <div className="text-[10px] text-ash mt-0.5 leading-snug">{opt.hint}</div>
-                  </button>
-                );
-              })}
+          <div className="divide-y divide-edge/70">
+            <div className="py-3 first:pt-0 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink">
+                  Compress tool output <span className="font-mono text-slateaccent">(RTK)</span>
+                </div>
+                <p className="text-[11px] text-ash mt-0.5 leading-snug">
+                  git/grep/ls/tree/logs → 60-90% fewer input tokens
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={compressTools}
+                aria-label="Compress tool output RTK"
+                onClick={async () => {
+                  const next = !compressTools;
+                  setCompressTools(next);
+                  await fetch("/api/admin/settings", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ token_saver: { compressToolOutputs: next, efficiencyMode } })
+                  });
+                  onNotify(next ? "RTK compression enabled" : "RTK compression disabled");
+                  onRefresh();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  compressTools ? "bg-mint border-mint" : "bg-canvas border-edge"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-canvas transition-transform ${
+                    compressTools ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="py-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink">
+                  Compress LLM output <span className="font-mono text-ambermute">(Caveman)</span>
+                </div>
+                <p className="text-[11px] text-ash mt-0.5 leading-snug">
+                  Terse-style system prompt → ~65% fewer output tokens
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={efficiencyMode === "terse"}
+                aria-label="Compress LLM output Caveman"
+                onClick={async () => {
+                  const next: TokenSaverConfig["efficiencyMode"] = efficiencyMode === "terse" ? "off" : "terse";
+                  setEfficiencyMode(next);
+                  await fetch("/api/admin/settings", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ token_saver: { compressToolOutputs: compressTools, efficiencyMode: next } })
+                  });
+                  onNotify(next === "terse" ? "Caveman mode enabled" : "Caveman mode disabled");
+                  onRefresh();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  efficiencyMode === "terse" ? "bg-slateaccent border-slateaccent" : "bg-canvas border-edge"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-ink transition-transform ${
+                    efficiencyMode === "terse" ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="py-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink">
+                  Lazy senior dev <span className="font-mono text-slateaccent">(YAGNI)</span>
+                </div>
+                <p className="text-[11px] text-ash mt-0.5 leading-snug">
+                  Bias model toward minimal code: YAGNI, reuse stdlib, minimal diffs
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={efficiencyMode === "yagni"}
+                aria-label="Lazy senior dev YAGNI"
+                onClick={async () => {
+                  const next: TokenSaverConfig["efficiencyMode"] = efficiencyMode === "yagni" ? "off" : "yagni";
+                  setEfficiencyMode(next);
+                  await fetch("/api/admin/settings", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ token_saver: { compressToolOutputs: compressTools, efficiencyMode: next } })
+                  });
+                  onNotify(next === "yagni" ? "YAGNI mode enabled" : "YAGNI mode disabled");
+                  onRefresh();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  efficiencyMode === "yagni" ? "bg-slateaccent border-slateaccent" : "bg-canvas border-edge"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-ink transition-transform ${
+                    efficiencyMode === "yagni" ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="py-3 last:pb-0 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink">Custom prompt preset</div>
+                <p className="text-[11px] text-ash mt-0.5 leading-snug">
+                  Inject a global system prompt before incoming messages
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={piEnabled}
+                aria-label="Custom prompt preset"
+                onClick={async () => {
+                  const next = !piEnabled;
+                  setPiEnabled(next);
+                  await fetch("/api/admin/settings", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ prompt_injection: { enabled: next, content: piContent } })
+                  });
+                  onNotify(next ? "Custom prompt preset enabled" : "Custom prompt preset disabled");
+                  onRefresh();
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                  piEnabled ? "bg-slateaccent border-slateaccent" : "bg-canvas border-edge"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-ink transition-transform ${
+                    piEnabled ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </button>
             </div>
           </div>
-
-          <Button3D variant="primary" size="sm" onClick={saveTokenSaver}>
-            {t.saveSettingsBtn}
-          </Button3D>
         </div>
 
         <div className="relay-surface rounded-xl p-5 space-y-4 flex flex-col justify-between">
@@ -726,25 +837,25 @@ export function TunnelPanel({ tunnel, t, onRefresh, onNotify }: TunnelPanelProps
         </span>
       </div>
 
-      <div className="rounded-lg bg-canvas border border-edge p-4">
-        <div className="flex items-center justify-between gap-2 text-xs font-mono">
-          <div className="rounded-md bg-surface border border-edge px-2.5 py-1.5 text-ink">
+      <div className="rounded-control bg-canvas border border-edge p-4">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-mono">
+          <div className="w-full sm:w-auto text-center rounded-md bg-surface border border-edge px-3 py-1.5 text-ink shrink-0">
             localhost:{tunnel?.port || 20128}
           </div>
-          <div className="flex-1 flex items-center gap-1.5 px-2">
-            <div className={`h-px flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
-            <span className={`h-2 w-2 rounded-full ${tunnel?.running ? "bg-mint animate-pulse" : "bg-ash/40"}`} />
-            <div className={`h-px flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
+          <div className="flex flex-col sm:flex-row sm:flex-1 items-center gap-1 sm:gap-1.5 sm:px-2">
+            <div className={`w-px h-3 sm:w-auto sm:h-px sm:flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
+            <span className={`h-2 w-2 rounded-full shrink-0 ${tunnel?.running ? "bg-mint animate-pulse" : "bg-ash/40"}`} />
+            <div className={`w-px h-3 sm:w-auto sm:h-px sm:flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
           </div>
-          <div className="rounded-md bg-surface border border-edge px-2.5 py-1.5 text-ash">
+          <div className="w-full sm:w-auto text-center rounded-md bg-surface border border-edge px-3 py-1.5 text-ash shrink-0">
             Cloudflared Edge
           </div>
-          <div className="flex-1 flex items-center gap-1.5 px-2">
-            <div className={`h-px flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
-            <span className={`h-2 w-2 rounded-full ${tunnel?.running ? "bg-mint animate-pulse" : "bg-ash/40"}`} />
-            <div className={`h-px flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
+          <div className="flex flex-col sm:flex-row sm:flex-1 items-center gap-1 sm:gap-1.5 sm:px-2">
+            <div className={`w-px h-3 sm:w-auto sm:h-px sm:flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
+            <span className={`h-2 w-2 rounded-full shrink-0 ${tunnel?.running ? "bg-mint animate-pulse" : "bg-ash/40"}`} />
+            <div className={`w-px h-3 sm:w-auto sm:h-px sm:flex-1 ${tunnel?.running ? "bg-mint/70" : "bg-edge"}`} />
           </div>
-          <div className={`rounded-md border px-2.5 py-1.5 ${tunnel?.running ? "bg-mint/10 border-mint/35 text-mint" : "bg-surface border-edge text-ash"}`}>
+          <div className={`w-full sm:w-auto text-center rounded-md border px-3 py-1.5 shrink-0 ${tunnel?.running ? "bg-mint/10 border-mint/35 text-mint" : "bg-surface border-edge text-ash"}`}>
             {tunnel?.running ? "Public HTTPS" : "Offline"}
           </div>
         </div>
@@ -973,6 +1084,56 @@ export function SystemPanel({ t, onRefresh, onNotify }: SystemPanelProps) {
         message={`${t.pruneOlderThan} ${pruneDays ?? 30} ${t.daysUnit} (usage_logs + PRAGMA optimize).`}
         confirmLabel={pruning ? "..." : t.pruneConfirmAction}
       />
+    </div>
+  );
+}
+
+
+type ConsoleLogPanelProps = {
+  logs: ConsoleLogEntry[];
+  sseConnected: boolean;
+  onClear: () => void;
+};
+
+export function ConsoleLogPanel({ logs, sseConnected, onClear }: ConsoleLogPanelProps) {
+  return (
+    <div className="relay-surface rounded-panel p-4 sm:p-5 space-y-3.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-mint" />
+          <h3 className="text-sm font-semibold text-ink">Console Log</h3>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-canvas border border-edge px-2.5 py-0.5 text-[10px] font-mono text-ash">
+            <span className={`h-1.5 w-1.5 rounded-full ${sseConnected ? "bg-mint" : "bg-coral"}`} />
+            {sseConnected ? "SSE Live" : "Offline"}
+          </span>
+        </div>
+        <Button3D variant="neutral" size="sm" onClick={onClear}>
+          <Trash2 className="h-3.5 w-3.5" />
+          <span>Clear</span>
+        </Button3D>
+      </div>
+
+      <div className="rounded-control bg-canvas border border-edge p-3.5 font-mono text-[11px] leading-relaxed h-[460px] overflow-y-auto scroll-thin space-y-1.5">
+        {logs.length === 0 ? (
+          <div className="text-ash italic">Waiting for live gateway events...</div>
+        ) : (
+          logs.map((entry) => {
+            const color =
+              entry.level === "error"
+                ? "text-coral"
+                : entry.level === "warn"
+                ? "text-ambermute"
+                : "text-mint/95";
+            const hhmmss = entry.ts.slice(11, 19);
+            return (
+              <div key={entry.id} className="break-words">
+                <span className="text-ash mr-2">[{hhmmss}]</span>
+                <span className={color}>{entry.message}</span>
+              </div>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }

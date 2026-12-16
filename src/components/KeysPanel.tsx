@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Clock, Copy, ExternalLink, Gauge, KeyRound, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Clock, Copy, ExternalLink, Eye, EyeOff, Gauge, KeyRound, Plus, Search, ShieldCheck, Trash2 } from "lucide-react";
 import type { Dict } from "@/lib/i18n";
 import { Button3D } from "./Button3D";
 import { ConfirmDialog, Modal } from "./Modal";
@@ -10,6 +10,7 @@ import type { ApiKeyItem } from "./types";
 
 type KeysPanelProps = {
   keys: ApiKeyItem[];
+  requireApiKey?: boolean;
   t: Dict;
   onRefresh: () => void;
   onNotify: (msg: string) => void;
@@ -23,7 +24,31 @@ const KEY_PRESETS = [
   { label: "Pro 100K · 30H", limit: "100000", days: "30", rpm: "60" }
 ];
 
-export function KeysPanel({ keys, t, onRefresh, onNotify }: KeysPanelProps) {
+export function KeysPanel({ keys, requireApiKey = true, t, onRefresh, onNotify }: KeysPanelProps) {
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [savingReqKey, setSavingReqKey] = useState(false);
+
+  const toggleRequireApiKey = async () => {
+    setSavingReqKey(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ require_api_key: !requireApiKey })
+      });
+      if (res.ok) {
+        onNotify(!requireApiKey ? "Require API key enabled" : "Local open mode enabled");
+        onRefresh();
+      }
+    } finally {
+      setSavingReqKey(false);
+    }
+  };
+
+  const maskKeyVal = (val: string) => {
+    if (val.length <= 12) return "••••••••••••";
+    return `${val.slice(0, 7)}••••••••${val.slice(-4)}`;
+  };
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [createOpen, setCreateOpen] = useState(false);
@@ -237,6 +262,32 @@ export function KeysPanel({ keys, t, onRefresh, onNotify }: KeysPanelProps) {
         </div>
       </div>
 
+      <div className="relay-surface rounded-control px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-ink">Require API key</div>
+          <div className="text-[11px] text-ash mt-0.5">
+            Requests without a valid key will be rejected
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={requireApiKey}
+          aria-label="Require API key"
+          disabled={savingReqKey}
+          onClick={toggleRequireApiKey}
+          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+            requireApiKey ? "bg-slateaccent border-slateaccent" : "bg-canvas border-edge"
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 rounded-full bg-ink transition-transform ${
+              requireApiKey ? "translate-x-5" : "translate-x-1"
+            }`}
+          />
+        </button>
+      </div>
+
       {filteredKeys.length === 0 ? (
         <div className="relay-surface rounded-2xl p-8 text-center space-y-3">
           <KeyRound className="h-7 w-7 text-ash mx-auto" />
@@ -295,7 +346,19 @@ export function KeysPanel({ keys, t, onRefresh, onNotify }: KeysPanelProps) {
                         </span>
                       ) : null}
                     </div>
-                    <div className="font-mono text-xs text-ash mt-1 truncate max-w-full">{k.key_value}</div>
+                    <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                      <span className="font-mono text-xs text-ash truncate">
+                        {revealedIds[k.id] ? k.key_value : maskKeyVal(k.key_value)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRevealedIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))}
+                        className="text-ash hover:text-ink p-0.5 shrink-0"
+                        aria-label="Toggle key visibility"
+                      >
+                        {revealedIds[k.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap shrink-0">

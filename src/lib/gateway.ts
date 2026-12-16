@@ -206,22 +206,41 @@ export async function handleGatewayRequest(
     );
   }
 
+  const requireApiKey = getSetting<{ enabled: boolean }>("require_api_key", { enabled: true }).enabled;
   const keyValue = extractGatewayKey(req);
-  if (!keyValue) {
-    return NextResponse.json(
-      { error: { code: "missing_api_key", message: "API key required in Authorization or x-api-key header" } },
-      { status: 401 }
-    );
-  }
+  let keyRow: ApiKeyRow | undefined;
 
-  const keyRow = db
-    .prepare("SELECT * FROM api_keys WHERE key_value = ?")
-    .get(keyValue) as ApiKeyRow | undefined;
-  if (!keyRow || keyRow.enabled !== 1) {
-    return NextResponse.json(
-      { error: { code: "invalid_api_key", message: "Invalid or disabled API key" } },
-      { status: 401 }
-    );
+  if (!keyValue) {
+    if (requireApiKey) {
+      return NextResponse.json(
+        { error: { code: "missing_api_key", message: "API key required in Authorization or x-api-key header" } },
+        { status: 401 }
+      );
+    }
+    const nowIso = new Date().toISOString();
+    keyRow = {
+      id: "__local__",
+      name: "Local Open",
+      key_value: "",
+      token_limit: 999999999,
+      tokens_used: 0,
+      enabled: 1,
+      expires_at: null,
+      rpm_limit: 0,
+      allowed_models_json: "[]",
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+  } else {
+    keyRow = db
+      .prepare("SELECT * FROM api_keys WHERE key_value = ?")
+      .get(keyValue) as ApiKeyRow | undefined;
+    if (!keyRow || keyRow.enabled !== 1) {
+      return NextResponse.json(
+        { error: { code: "invalid_api_key", message: "Invalid or disabled API key" } },
+        { status: 401 }
+      );
+    }
   }
 
   if (keyRow.expires_at && Number.isFinite(Date.parse(keyRow.expires_at)) && Date.now() > Date.parse(keyRow.expires_at)) {
@@ -454,7 +473,7 @@ export async function handleGatewayRequest(
             now,
             target.provider.id
           );
-          db.prepare("UPDATE api_keys SET tokens_used = tokens_used + ?, updated_at = ? WHERE id = ?").run(
+          if (keyRow.id !== "__local__") db.prepare("UPDATE api_keys SET tokens_used = tokens_used + ?, updated_at = ? WHERE id = ?").run(
             totalTokens,
             now,
             keyRow.id

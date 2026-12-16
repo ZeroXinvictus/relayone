@@ -1,4 +1,6 @@
 const nextConfig = {
+  output: "standalone",
+  swcMinify: process.platform !== "android",
   experimental: {
     serverComponentsExternalPackages: ["better-sqlite3"]
   },

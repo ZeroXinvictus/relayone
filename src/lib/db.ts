@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { openSqliteDatabase, type SqliteDb } from "./sqlite";
 import path from "path";
 import { getDataDir } from "./config";
 
@@ -112,14 +112,14 @@ export type MediaAdaptersSetting = {
 };
 
 const globalDb = globalThis as typeof globalThis & {
-  __relayOneDb?: Database.Database;
+  __relayOneDb?: SqliteDb;
 };
 
 export function getDbPath(): string {
   return path.join(getDataDir(), "relayone.sqlite");
 }
 
-function initSchema(db: Database.Database): void {
+function initSchema(db: SqliteDb): void {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
@@ -341,9 +341,9 @@ function initSchema(db: Database.Database): void {
   }
 }
 
-export function getDb(): Database.Database {
+export function getDb(): SqliteDb {
   if (!globalDb.__relayOneDb) {
-    const db = new Database(getDbPath());
+    const db = openSqliteDatabase(getDbPath());
     initSchema(db);
     globalDb.__relayOneDb = db;
   }

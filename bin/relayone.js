@@ -2,12 +2,16 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const { spawn, spawnSync } = require("child_process");
-const Database = require("better-sqlite3");
 
 const rootDir = path.resolve(__dirname, "..");
+const packagedAppDir = path.join(rootDir, "app");
+const isPackagedNpm = fs.existsSync(path.join(packagedAppDir, "server.js"));
 const dataDir = process.env.RELAYONE_DATA_DIR
   ? path.resolve(process.env.RELAYONE_DATA_DIR)
+  : isPackagedNpm
+  ? path.join(os.homedir(), ".relayone")
   : path.join(rootDir, "data");
 const dbPath = path.join(dataDir, "relayone.sqlite");
 const configPath = path.join(dataDir, "relayone.config.json");
@@ -47,7 +51,13 @@ function openDb() {
     console.error("Database not initialized yet. Run 'relayone start' first.");
     process.exit(1);
   }
-  return new Database(dbPath);
+  try {
+    const BetterSqlite = require("better-sqlite3");
+    return new BetterSqlite(dbPath);
+  } catch {
+    const { DatabaseSync } = require("node:sqlite");
+    return new DatabaseSync(dbPath);
+  }
 }
 
 function startTunnelProcess(port) {
@@ -75,7 +85,7 @@ function startTunnelProcess(port) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const cmd = args[0] || "help";
+  const cmd = !args[0] || args[0].startsWith("-") ? "start" : args[0];
 
   if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     printHelp();
@@ -86,15 +96,50 @@ async function main() {
     const port = Number(parseFlag(args, "--port", "20128")) || 20128;
     const useDev = args.includes("--dev");
     const useTunnel = args.includes("--tunnel");
-    const nextBin = path.join(rootDir, "node_modules", ".bin", "next");
-    const nextMode = useDev ? "dev" : "start";
+    ensureDataDir();
+    const standalonePackaged = path.join(packagedAppDir, "server.js");
+    const standaloneLocal = path.join(rootDir, ".next", "standalone", "server.js");
+    const nextDistBin = path.join(rootDir, "node_modules", "next", "dist", "bin", "next");
+    const baseEnv = {
+      ...process.env,
+      PORT: String(port),
+      HOSTNAME: parseFlag(args, "--host", "0.0.0.0"),
+      RELAYONE_DATA_DIR: dataDir
+    };
 
-    console.log(`[RelayOne] Launching gateway on http://localhost:${port} (${nextMode})`);
-    const server = spawn(nextBin, [nextMode, "-p", String(port)], {
-      cwd: rootDir,
-      stdio: "inherit",
-      env: { ...process.env, PORT: String(port) }
-    });
+    let server;
+    if (!useDev && fs.existsSync(standalonePackaged)) {
+      console.log(`[RelayOne] Launching gateway on http://localhost:${port}`);
+      console.log(`[RelayOne] Data directory: ${dataDir}`);
+      server = spawn(process.execPath, [standalonePackaged], {
+        cwd: packagedAppDir,
+        stdio: "inherit",
+        env: baseEnv
+      });
+    } else if (!useDev && fs.existsSync(standaloneLocal)) {
+      console.log(`[RelayOne] Launching gateway on http://localhost:${port}`);
+      console.log(`[RelayOne] Data directory: ${dataDir}`);
+      server = spawn(process.execPath, [standaloneLocal], {
+        cwd: path.dirname(standaloneLocal),
+        stdio: "inherit",
+        env: baseEnv
+      });
+    } else if (fs.existsSync(nextDistBin)) {
+      const nextMode = useDev ? "dev" : "start";
+      if (!useDev && !fs.existsSync(path.join(rootDir, ".next", "BUILD_ID"))) {
+        console.error("[RelayOne] Production build not found. Run 'npm run build' first or use '--dev'.");
+        process.exit(1);
+      }
+      console.log(`[RelayOne] Launching gateway on http://localhost:${port} (${nextMode})`);
+      server = spawn(process.execPath, [nextDistBin, nextMode, "-p", String(port)], {
+        cwd: rootDir,
+        stdio: "inherit",
+        env: baseEnv
+      });
+    } else {
+      console.error("[RelayOne] Next.js runtime not found. Please reinstall RelayOne.");
+      process.exit(1);
+    }
 
     let cf = null;
     if (useTunnel) {
